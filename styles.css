@@ -162,6 +162,7 @@ body.ps-root {
   background: #e0e7ff;
   color: #3730a3;
   cursor: pointer;
+  text-align: left;
 }
 
 .ps-help {

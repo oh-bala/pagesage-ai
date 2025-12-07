@@ -20,11 +20,115 @@
   user-select: none;
 }
 
+/* Nebula bubble shake animation */
+@keyframes nebula-shake {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-2px, -1px); }
+  20% { transform: translate(2px, 1px); }
+  30% { transform: translate(-1px, 2px); }
+  40% { transform: translate(1px, -2px); }
+  50% { transform: translate(-2px, 1px); }
+  60% { transform: translate(2px, -1px); }
+  70% { transform: translate(-1px, -2px); }
+  80% { transform: translate(1px, 2px); }
+  90% { transform: translate(-2px, 0); }
+}
+
+/* Minimize animation - pulse effect when minimized */
+@keyframes nebula-pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.9; }
+  100% { opacity: 1; }
+}
+
+/* Icon rotation animation */
+@keyframes icon-rotate {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
 #pagesage-overlay.minimized {
-  height: auto;
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  min-width: 48px !important;
+  max-width: 48px !important;
+  background: radial-gradient(circle at 30% 30%, rgba(139, 92, 246, 0.95), rgba(99, 102, 241, 0.9) 40%, rgba(59, 130, 246, 0.85) 70%, rgba(96, 165, 250, 0.8)) !important;
+  background-size: 200% 200% !important;
+  box-shadow: 
+    0 0 25px rgba(139, 92, 246, 0.8),
+    0 0 50px rgba(99, 102, 241, 0.6),
+    0 0 75px rgba(59, 130, 246, 0.4),
+    inset 0 0 25px rgba(255, 255, 255, 0.2) !important;
+  transition: box-shadow 0.3s ease, width 0.3s ease, height 0.3s ease !important;
+  position: fixed !important;
+  overflow: visible !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  animation: nebula-pulse 0.6s ease-out;
+}
+
+#pagesage-overlay.minimized:hover {
+  animation: nebula-shake 0.4s ease-in-out infinite;
+  box-shadow: 
+    0 0 30px rgba(139, 92, 246, 1),
+    0 0 60px rgba(99, 102, 241, 0.8),
+    0 0 90px rgba(59, 130, 246, 0.6),
+    inset 0 0 30px rgba(255, 255, 255, 0.25);
 }
 
 #pagesage-overlay.minimized .pagesage-overlay-body {
+  display: none;
+}
+
+#pagesage-overlay.minimized .pagesage-overlay-header {
+  border-radius: 50%;
+  padding: 0;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: move;
+  background: transparent !important;
+  box-shadow: none !important;
+  position: relative;
+  z-index: 0;
+}
+
+#pagesage-overlay.minimized .pagesage-overlay-title {
+  display: none;
+}
+
+#pagesage-overlay.minimized .pagesage-overlay-controls {
+  display: none;
+}
+
+/* Sci-fi icon with rotation animation */
+#pagesage-overlay.minimized::before {
+  content: "⚡";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: rgba(255, 255, 255, 1);
+  font-size: 24px;
+  line-height: 1;
+  filter: 
+    drop-shadow(0 0 4px rgba(255, 255, 255, 1))
+    drop-shadow(0 0 8px rgba(139, 92, 246, 0.8))
+    drop-shadow(0 0 12px rgba(99, 102, 241, 0.6));
+  z-index: 10;
+  pointer-events: none;
+  animation: icon-rotate 4s linear infinite;
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+}
+
+#pagesage-overlay.minimized::after {
+  content: "";
   display: none;
 }
 

@@ -9,6 +9,7 @@ const includeDomainsEl = document.getElementById("includeDomains");
 const excludeDomainsEl = document.getElementById("excludeDomains");
 const userPersonaEl = document.getElementById("userPersona");
 const presetProviderEl = document.getElementById("presetProvider");
+const panelPositionEl = document.getElementById("panelPosition");
 
 const formEl = document.getElementById("providerForm");
 const idEl = document.getElementById("providerId");
@@ -27,6 +28,7 @@ let preferredLanguage = "en";
 let includeDomains = [];
 let excludeDomains = [];
 let userPersona = "";
+let panelPosition = "top-right";
 
 function setStatus(text, type = "info") {
   statusEl.textContent = text || "";
@@ -126,6 +128,7 @@ async function loadProviders() {
         includeDomains = response.includeDomains || [];
         excludeDomains = response.excludeDomains || [];
         userPersona = response.userPersona || "";
+        panelPosition = response.panelPosition || "top-right";
         
         if (preferredLanguageEl) {
           preferredLanguageEl.value = preferredLanguage;
@@ -138,6 +141,9 @@ async function loadProviders() {
         }
         if (userPersonaEl) {
           userPersonaEl.value = userPersona;
+        }
+        if (panelPositionEl) {
+          panelPositionEl.value = panelPosition;
         }
         renderProvidersList();
         resolve();
@@ -154,6 +160,7 @@ async function saveProviders() {
   excludeDomains = excludeText ? excludeText.split("\n").map(d => d.trim()).filter(d => d) : [];
   userPersona = userPersonaEl?.value.trim() || "";
   presetProviderId = presetProviderEl?.value || null;
+  panelPosition = panelPositionEl?.value || "top-right";
   
   return new Promise((resolve) => {
     chrome.runtime.sendMessage(
@@ -166,7 +173,8 @@ async function saveProviders() {
           preferredLanguage,
           includeDomains,
           excludeDomains,
-          userPersona
+          userPersona,
+          panelPosition
         }
       },
       (response) => {
@@ -321,6 +329,11 @@ excludeDomainsEl?.addEventListener("blur", () => {
 });
 
 userPersonaEl?.addEventListener("blur", () => {
+  saveProviders();
+});
+
+panelPositionEl?.addEventListener("change", () => {
+  panelPosition = panelPositionEl.value || "top-right";
   saveProviders();
 });
 

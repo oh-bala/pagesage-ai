@@ -9,7 +9,8 @@ const STORAGE_KEYS = {
   INCLUDE_DOMAINS: "pagesage_include_domains",
   EXCLUDE_DOMAINS: "pagesage_exclude_domains",
   CHAT_HISTORIES: "pagesage_chat_histories",
-  USER_PERSONA: "pagesage_user_persona"
+  USER_PERSONA: "pagesage_user_persona",
+  PANEL_POSITION: "pagesage_panel_position"
 };
 
 /**
@@ -26,7 +27,8 @@ async function getProviders() {
         STORAGE_KEYS.PREFERRED_LANGUAGE,
         STORAGE_KEYS.INCLUDE_DOMAINS,
         STORAGE_KEYS.EXCLUDE_DOMAINS,
-        STORAGE_KEYS.USER_PERSONA
+        STORAGE_KEYS.USER_PERSONA,
+        STORAGE_KEYS.PANEL_POSITION
       ],
       (result) => {
         const providers = result[STORAGE_KEYS.PROVIDERS] || [];
@@ -37,7 +39,8 @@ async function getProviders() {
         const includeDomains = result[STORAGE_KEYS.INCLUDE_DOMAINS] || [];
         const excludeDomains = result[STORAGE_KEYS.EXCLUDE_DOMAINS] || [];
         const userPersona = result[STORAGE_KEYS.USER_PERSONA] || "";
-        resolve({ providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona });
+        const panelPosition = result[STORAGE_KEYS.PANEL_POSITION] || "top-right";
+        resolve({ providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition });
       }
     );
   });
@@ -46,7 +49,7 @@ async function getProviders() {
 /**
  * Save providers and (optionally) active provider id and preferred language.
  */
-async function saveProviders(providers, activeId, preferredLanguage, includeDomains, excludeDomains) {
+async function saveProviders(providers, activeId, preferredLanguage, includeDomains, excludeDomains, panelPosition) {
   return new Promise((resolve) => {
     const payload = { [STORAGE_KEYS.PROVIDERS]: providers };
     if (activeId !== undefined) {
@@ -60,6 +63,9 @@ async function saveProviders(providers, activeId, preferredLanguage, includeDoma
     }
     if (excludeDomains !== undefined) {
       payload[STORAGE_KEYS.EXCLUDE_DOMAINS] = excludeDomains;
+    }
+    if (panelPosition !== undefined) {
+      payload[STORAGE_KEYS.PANEL_POSITION] = panelPosition;
     }
     chrome.storage.local.set(payload, () => resolve());
   });
@@ -448,6 +454,47 @@ function buildOpenAICompatibleUrl(provider) {
 }
 
 /**
+ * Strip markdown formatting from text to improve readability in plain text display.
+ * @param {string} text - Text that may contain markdown
+ * @returns {string} - Plain text with markdown removed
+ */
+function stripMarkdown(text) {
+  if (!text) return text;
+  
+  // Remove code blocks (```code``` or `code`)
+  text = text.replace(/```[\s\S]*?```/g, (match) => {
+    // Extract content from code blocks, preserving it as plain text
+    return match.replace(/```[a-z]*\n?/g, '').replace(/```/g, '').trim();
+  });
+  text = text.replace(/`([^`]+)`/g, '$1');
+  
+  // Remove headers (# ## ###)
+  text = text.replace(/^#{1,6}\s+(.+)$/gm, '$1');
+  
+  // Remove bold (**text** or __text__)
+  text = text.replace(/\*\*([^*]+)\*\*/g, '$1');
+  text = text.replace(/__([^_]+)__/g, '$1');
+  
+  // Remove italic (*text* or _text_)
+  text = text.replace(/\*([^*]+)\*/g, '$1');
+  text = text.replace(/_([^_]+)_/g, '$1');
+  
+  // Remove strikethrough (~~text~~)
+  text = text.replace(/~~([^~]+)~~/g, '$1');
+  
+  // Convert markdown links [text](url) to just text
+  text = text.replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1');
+  
+  // Convert markdown images ![alt](url) to alt text
+  text = text.replace(/!\[([^\]]*)\]\([^\)]+\)/g, '$1');
+  
+  // Clean up extra whitespace
+  text = text.replace(/\n{3,}/g, '\n\n');
+  
+  return text.trim();
+}
+
+/**
  * Extract content from an LLM response choice.
  * Handles various response formats including Gemini's reasoning field.
  * @param {Object} choice - The choice object from the LLM response
@@ -526,7 +573,9 @@ async function callOpenAICompatibleLLM(provider, prompt) {
         content:
           "You are PageSage AI, a helpful assistant embedded in a browser extension. " +
           "You receive the main content of a web page plus a user instruction. " +
-          "Be concise, avoid markdown unless explicitly requested, and never fabricate unseen content." +
+          "IMPORTANT: Respond in plain text format only. Do NOT use markdown formatting (no **bold**, no *italic*, no # headers, no code blocks, no lists with - or *). " +
+          "Use simple line breaks and plain text. For lists, use numbered items (1., 2., 3.) or simple line breaks. " +
+          "Be concise, clear, and never fabricate unseen content." +
           languageInstruction
       },
       {
@@ -554,7 +603,8 @@ async function callOpenAICompatibleLLM(provider, prompt) {
     throw new Error("Unexpected LLM response format.");
   }
 
-  return content;
+  // Strip markdown formatting for better readability in plain text display
+  return stripMarkdown(content);
 }
 
 /**
@@ -589,7 +639,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           "User request: " +
           userInstruction +
           "\n\n" +
-          "Answer clearly and directly, focusing only on what is supported by the provided content.";
+          "Answer clearly and directly in plain text format (no markdown), focusing only on what is supported by the provided content.";
 
         let answer;
         if (provider.type === "openai-compatible") {
@@ -614,21 +664,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === "PAGE_SAGE_GET_PROVIDERS") {
     (async () => {
-      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona } = await getProviders();
-      sendResponse({ ok: true, providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona });
+      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition } = await getProviders();
+      sendResponse({ ok: true, providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition });
     })();
     return true;
   }
 
   if (message?.type === "PAGE_SAGE_SAVE_PROVIDERS") {
     (async () => {
-      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona } = message.payload || {};
+      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition } = message.payload || {};
       await saveProviders(
         providers || [],
         activeId || null,
         preferredLanguage || "en",
         includeDomains || [],
-        excludeDomains || []
+        excludeDomains || [],
+        panelPosition || "top-right"
       );
       if (presetProviderId !== undefined) {
         await savePresetProvider(presetProviderId);
@@ -720,7 +771,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           "You are PageSage AI, a helpful assistant embedded in a browser extension. " +
           "You are having a conversation with the user about the content of a web page. " +
           "The page content is provided below for context. " +
-          "Be concise, avoid markdown unless explicitly requested, and never fabricate unseen content." +
+          "IMPORTANT: Respond in plain text format only. Do NOT use markdown formatting (no **bold**, no *italic*, no # headers, no code blocks, no lists with - or *). " +
+          "Use simple line breaks and plain text. For lists, use numbered items (1., 2., 3.) or simple line breaks. " +
+          "Be concise, clear, and never fabricate unseen content." +
           languageInstruction +
           "\n\nPage content:\n" + (pageContent || "");
 
@@ -766,10 +819,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
           const data = await response.json();
           const choice = data.choices && data.choices[0];
-          answer = extractContentFromChoice(choice);
-          if (!answer) {
+          const rawAnswer = extractContentFromChoice(choice);
+          if (!rawAnswer) {
             throw new Error("Unexpected LLM response format.");
           }
+          // Strip markdown formatting for better readability in plain text display
+          answer = stripMarkdown(rawAnswer);
         } else {
           throw new Error(`Unsupported provider type: ${provider.type}`);
         }
@@ -835,231 +890,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } catch (err) {
         console.error("Clear chat history error:", err);
         sendResponse({ ok: false, error: err?.message || String(err) });
-      }
-    })();
-    return true;
-  }
-
-  if (message?.type === "PAGE_SAGE_AGENT_PLAN") {
-    (async () => {
-      try {
-        const provider = await getActiveProvider();
-        if (!provider) {
-          sendResponse({
-            ok: false,
-            error: "No provider configured."
-          });
-          return;
-        }
-
-        const { goal, pageStructure, previousActions = [] } = message.payload || {};
-        
-        const preferredLanguage = await getPreferredLanguage();
-        let languageInstruction = "";
-        if (preferredLanguage === "zh-CN") {
-          languageInstruction = " Always respond in Chinese (Simplified).";
-        }
-
-        const actionHistoryText = previousActions && previousActions.length > 0
-          ? "\n\nPrevious actions taken:\n" + previousActions.map((a, i) => 
-              `${i + 1}. ${a.type}: ${a.description || a.text || a.selector} ${a.success ? "✓" : "✗"}`
-            ).join("\n")
-          : "";
-
-        const prompt = `You are an AI agent that can interact with web pages. Your goal is: "${goal}"
-
-Current page structure:
-- URL: ${pageStructure.url}
-- Title: ${pageStructure.title}
-- Buttons found: ${pageStructure.buttons.length}
-- Links found: ${pageStructure.links.length}
-- Input fields found: ${pageStructure.inputs.length}
-- Page text preview: ${pageStructure.text.substring(0, 500)}${actionHistoryText}
-
-Based on the goal and current page state, decide the next action to take. Respond with a JSON object in this exact format:
-{
-  "type": "click" | "type" | "scroll" | "wait" | "search" | "stop",
-  "description": "Brief description of what you're doing",
-  "selector": "CSS selector (if applicable)",
-  "elementId": "element ID (if applicable)",
-  "text": "text content to match (if applicable)",
-  "value": "value to type (for type action)",
-  "query": "search query (for search action)",
-  "direction": "up" | "down" (for scroll action),
-  "duration": milliseconds (for wait action),
-  "hint": "hint for finding element (if applicable)"
-}
-
-If the goal appears to be achieved, set type to "stop". Be specific and actionable.${languageInstruction}`;
-
-        const url = buildOpenAICompatibleUrl(provider);
-        const headers = {
-          "Content-Type": "application/json"
-        };
-
-        if (provider.apiKey) {
-          headers["Authorization"] = `Bearer ${provider.apiKey}`;
-        }
-
-        const body = {
-          model: provider.model || "gpt-4.1-mini",
-          messages: [
-            {
-              role: "system",
-              content: "You are a web automation agent. Always respond with valid JSON only, no additional text."
-            },
-            {
-              role: "user",
-              content: prompt
-            }
-          ],
-          temperature: 0.3
-        };
-
-        const response = await fetch(url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body)
-        });
-
-        if (!response.ok) {
-          const text = await response.text();
-          throw new Error(`LLM request failed (${response.status}): ${text}`);
-        }
-
-        const data = await response.json();
-        const choice = data.choices && data.choices[0];
-        const content = extractContentFromChoice(choice);
-        if (!content) {
-          throw new Error("Unexpected LLM response format.");
-        }
-        
-        // Extract JSON from response (handle cases where LLM adds markdown or extra text)
-        let action = null;
-        try {
-          // Try to find JSON object in the response
-          const jsonMatch = content.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            action = JSON.parse(jsonMatch[0]);
-          } else {
-            // Try parsing the whole content
-            action = JSON.parse(content);
-          }
-        } catch (parseError) {
-          console.error("JSON parse error:", parseError, "Content:", content);
-          // Try to extract just the JSON part more carefully
-          const jsonStart = content.indexOf("{");
-          const jsonEnd = content.lastIndexOf("}");
-          if (jsonStart >= 0 && jsonEnd > jsonStart) {
-            try {
-              action = JSON.parse(content.substring(jsonStart, jsonEnd + 1));
-            } catch (e) {
-              throw new Error(`Failed to parse action JSON: ${parseError.message}. Content: ${content.substring(0, 200)}`);
-            }
-          } else {
-            throw new Error(`No valid JSON found in response: ${content.substring(0, 200)}`);
-          }
-        }
-
-        // Validate action has required type field
-        if (!action || !action.type) {
-          throw new Error(`Invalid action object: missing type field. Got: ${JSON.stringify(action)}`);
-        }
-
-        sendResponse({ ok: true, action });
-      } catch (err) {
-        console.error("PageSage agent plan error:", err);
-        sendResponse({
-          ok: false,
-          error: err?.message || String(err)
-        });
-      }
-    })();
-    return true;
-  }
-
-  if (message?.type === "PAGE_SAGE_AGENT_CHECK") {
-    (async () => {
-      try {
-        const provider = await getActiveProvider();
-        if (!provider) {
-          sendResponse({ ok: true, achieved: false });
-          return;
-        }
-
-        const { goal, pageStructure } = message.payload || {};
-        
-        const preferredLanguage = await getPreferredLanguage();
-        let languageInstruction = "";
-        if (preferredLanguage === "zh-CN") {
-          languageInstruction = " Always respond in Chinese (Simplified).";
-        }
-
-        const prompt = `Check if the following goal has been achieved on this web page:
-
-Goal: "${goal}"
-
-Current page state:
-- URL: ${pageStructure.url}
-- Title: ${pageStructure.title}
-- Visible buttons: ${pageStructure.buttons.filter(b => b.visible).length}
-- Page text: ${pageStructure.text.substring(0, 1000)}
-
-Respond with ONLY a JSON object:
-{
-  "achieved": true or false,
-  "reason": "brief explanation"
-}${languageInstruction}`;
-
-        const url = buildOpenAICompatibleUrl(provider);
-        const headers = {
-          "Content-Type": "application/json"
-        };
-
-        if (provider.apiKey) {
-          headers["Authorization"] = `Bearer ${provider.apiKey}`;
-        }
-
-        const body = {
-          model: provider.model || "gpt-4.1-mini",
-          messages: [
-            {
-              role: "system",
-              content: "You are a goal-checking agent. Always respond with valid JSON only."
-            },
-            {
-              role: "user",
-              content: prompt
-            }
-          ],
-          temperature: 0.2
-        };
-
-        const response = await fetch(url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body)
-        });
-
-        if (!response.ok) {
-          sendResponse({ ok: true, achieved: false });
-          return;
-        }
-
-        const data = await response.json();
-        const choice = data.choices && data.choices[0];
-        const content = extractContentFromChoice(choice);
-        if (!content) {
-          sendResponse({ ok: true, achieved: false });
-          return;
-        }
-        const jsonMatch = content.match(/\{[\s\S]*\}/);
-        const result = jsonMatch ? JSON.parse(jsonMatch[0]) : JSON.parse(content);
-
-        sendResponse({ ok: true, achieved: result.achieved === true });
-      } catch (err) {
-        console.error("PageSage agent check error:", err);
-        sendResponse({ ok: true, achieved: false });
       }
     })();
     return true;

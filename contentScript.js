@@ -482,6 +482,91 @@ function getSelectedContent() {
 }
 
 /**
+ * Get panel position preference from storage.
+ */
+async function getPanelPosition() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["pagesage_panel_position"], (result) => {
+      resolve(result.pagesage_panel_position || "top-right");
+    });
+  });
+}
+
+/**
+ * Get saved panel position (custom dragged position).
+ */
+async function getSavedPanelPosition() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["pagesage_panel_saved_position"], (result) => {
+      resolve(result.pagesage_panel_saved_position || null);
+    });
+  });
+}
+
+/**
+ * Save panel position (custom dragged position).
+ */
+async function savePanelPosition(position) {
+  return new Promise((resolve) => {
+    chrome.storage.local.set({ pagesage_panel_saved_position: position }, () => {
+      resolve();
+    });
+  });
+}
+
+/**
+ * Apply position styles to overlay based on preference or saved position.
+ */
+async function applyPanelPosition(overlayElement) {
+  if (!overlayElement) return;
+  
+  // First check if there's a saved custom position
+  const savedPosition = await getSavedPanelPosition();
+  
+  if (savedPosition) {
+    // Use saved custom position
+    overlayElement.style.top = savedPosition.top || "";
+    overlayElement.style.right = savedPosition.right || "";
+    overlayElement.style.bottom = savedPosition.bottom || "";
+    overlayElement.style.left = savedPosition.left || "";
+    return;
+  }
+  
+  // Otherwise use default position preference
+  const position = await getPanelPosition();
+  
+  // Reset all position styles
+  overlayElement.style.top = "";
+  overlayElement.style.right = "";
+  overlayElement.style.bottom = "";
+  overlayElement.style.left = "";
+  
+  switch (position) {
+    case "top-left":
+      overlayElement.style.top = "20px";
+      overlayElement.style.left = "20px";
+      overlayElement.style.right = "auto";
+      break;
+    case "bottom-right":
+      overlayElement.style.bottom = "20px";
+      overlayElement.style.right = "20px";
+      overlayElement.style.top = "auto";
+      break;
+    case "bottom-left":
+      overlayElement.style.bottom = "20px";
+      overlayElement.style.left = "20px";
+      overlayElement.style.top = "auto";
+      overlayElement.style.right = "auto";
+      break;
+    case "top-right":
+    default:
+      overlayElement.style.top = "20px";
+      overlayElement.style.right = "20px";
+      break;
+  }
+}
+
+/**
  * Inject overlay CSS styles.
  */
 function injectOverlayCSS() {
@@ -509,10 +594,101 @@ function injectOverlayCSS() {
       overflow: hidden;
       user-select: none;
     }
+    @keyframes nebula-shake {
+      0%, 100% { transform: translate(0, 0); }
+      10% { transform: translate(-2px, -1px); }
+      20% { transform: translate(2px, 1px); }
+      30% { transform: translate(-1px, 2px); }
+      40% { transform: translate(1px, -2px); }
+      50% { transform: translate(-2px, 1px); }
+      60% { transform: translate(2px, -1px); }
+      70% { transform: translate(-1px, -2px); }
+      80% { transform: translate(1px, 2px); }
+      90% { transform: translate(-2px, 0); }
+    }
+    @keyframes nebula-pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.9; }
+      100% { opacity: 1; }
+    }
+    @keyframes icon-rotate {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
     #pagesage-overlay.minimized {
-      height: auto;
+      width: 48px !important;
+      height: 48px !important;
+      border-radius: 50% !important;
+      padding: 0 !important;
+      min-width: 48px !important;
+      max-width: 48px !important;
+      background: radial-gradient(circle at 30% 30%, rgba(139, 92, 246, 0.95), rgba(99, 102, 241, 0.9) 40%, rgba(59, 130, 246, 0.85) 70%, rgba(96, 165, 250, 0.8)) !important;
+      background-size: 200% 200% !important;
+      box-shadow: 
+        0 0 25px rgba(139, 92, 246, 0.8),
+        0 0 50px rgba(99, 102, 241, 0.6),
+        0 0 75px rgba(59, 130, 246, 0.4),
+        inset 0 0 25px rgba(255, 255, 255, 0.2) !important;
+      transition: box-shadow 0.3s ease, width 0.3s ease, height 0.3s ease !important;
+      position: fixed !important;
+      overflow: visible !important;
+      z-index: 2147483647 !important;
+      display: flex !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      animation: nebula-pulse 0.6s ease-out;
+    }
+    #pagesage-overlay.minimized:hover {
+      animation: nebula-shake 0.4s ease-in-out infinite;
+      box-shadow: 
+        0 0 30px rgba(139, 92, 246, 1),
+        0 0 60px rgba(99, 102, 241, 0.8),
+        0 0 90px rgba(59, 130, 246, 0.6),
+        inset 0 0 30px rgba(255, 255, 255, 0.25);
     }
     #pagesage-overlay.minimized .pagesage-overlay-body {
+      display: none;
+    }
+    #pagesage-overlay.minimized .pagesage-overlay-header {
+      border-radius: 50%;
+      padding: 0;
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: move;
+      background: transparent !important;
+      box-shadow: none !important;
+      position: relative;
+      z-index: 0;
+    }
+    #pagesage-overlay.minimized .pagesage-overlay-title {
+      display: none;
+    }
+    #pagesage-overlay.minimized .pagesage-overlay-controls {
+      display: none;
+    }
+    #pagesage-overlay.minimized::before {
+      content: "⚡";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: rgba(255, 255, 255, 1);
+      font-size: 24px;
+      line-height: 1;
+      filter: 
+        drop-shadow(0 0 4px rgba(255, 255, 255, 1))
+        drop-shadow(0 0 8px rgba(139, 92, 246, 0.8))
+        drop-shadow(0 0 12px rgba(99, 102, 241, 0.6));
+      z-index: 10;
+      pointer-events: none;
+      animation: icon-rotate 4s linear infinite;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+    }
+    #pagesage-overlay.minimized::after {
+      content: "";
       display: none;
     }
     .pagesage-overlay-header {
@@ -874,100 +1050,31 @@ function injectOverlayCSS() {
       0%, 60%, 100% { transform: translateY(0); opacity: 0.7; }
       30% { transform: translateY(-8px); opacity: 1; }
     }
-    .pagesage-agent-section {
-      border-radius: 10px;
-      background: #ffffff;
-      border: 1px solid #e5e7eb;
-      display: flex;
-      flex-direction: column;
-      max-height: 500px;
-      overflow: hidden;
-    }
-    .pagesage-agent-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 12px;
-      border-bottom: 1px solid #e5e7eb;
-      font-size: 12px;
-      font-weight: 600;
-      color: #374151;
-      flex-shrink: 0;
-    }
-    .pagesage-agent-status {
-      padding: 8px 12px;
-      font-size: 12px;
-      color: #6b7280;
-      background: #f9fafb;
-      border-bottom: 1px solid #e5e7eb;
-      flex-shrink: 0;
-    }
-    .pagesage-agent-status.running {
-      color: #059669;
-      background: #ecfdf5;
-    }
-    .pagesage-agent-status.error {
-      color: #dc2626;
-      background: #fef2f2;
-    }
-    .pagesage-agent-log {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px;
-      font-size: 11px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: #374151;
-      background: #f9fafb;
-      min-height: 150px;
-      max-height: 250px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .pagesage-agent-log-entry {
-      padding: 4px 8px;
-      border-radius: 4px;
-      background: #ffffff;
-      border-left: 3px solid #d1d5db;
-    }
-    .pagesage-agent-log-entry.action {
-      border-left-color: #3b82f6;
-    }
-    .pagesage-agent-log-entry.success {
-      border-left-color: #10b981;
-    }
-    .pagesage-agent-log-entry.error {
-      border-left-color: #ef4444;
-    }
-    .pagesage-agent-log-entry.thinking {
-      border-left-color: #8b5cf6;
-      font-style: italic;
-    }
-    .pagesage-agent-input-container {
-      padding: 12px;
-      border-top: 1px solid #e5e7eb;
-      flex-shrink: 0;
-    }
-    .pagesage-agent-input {
-      width: 100%;
-      padding: 8px 12px;
-      border: 1px solid #d1d5db;
-      border-radius: 8px;
-      font-size: 13px;
-      font-family: inherit;
-      resize: vertical;
-      outline: none;
-      box-sizing: border-box;
-    }
-    .pagesage-agent-input:focus {
-      border-color: #4f46e5;
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
-    }
     .pagesage-preset-row {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       margin-top: 4px;
+    }
+    .pagesage-preset-loading {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      font-size: 11px;
+      color: #6b7280;
+      font-style: italic;
+    }
+    .pagesage-preset-loading-spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid #e5e7eb;
+      border-top-color: #4f46e5;
+      border-radius: 50%;
+      animation: pagesage-spin 0.8s linear infinite;
+    }
+    @keyframes pagesage-spin {
+      to { transform: rotate(360deg); }
     }
     .pagesage-chip {
       border-radius: 999px;
@@ -979,6 +1086,7 @@ function injectOverlayCSS() {
       cursor: pointer;
       font-family: inherit;
       transition: background 0.2s;
+      text-align: left;
     }
     .pagesage-chip:hover {
       background: #c7d2fe;
@@ -990,7 +1098,7 @@ function injectOverlayCSS() {
 /**
  * Inject overlay HTML into the page.
  */
-function injectOverlay() {
+async function injectOverlay() {
   if (overlayInjected) return;
   
   injectOverlayCSS();
@@ -1025,10 +1133,6 @@ function injectOverlay() {
 
         <button id="pagesage-run" class="pagesage-btn-primary">
           Ask PageSage
-        </button>
-
-        <button id="pagesage-agent-toggle" class="pagesage-btn-secondary">
-          🤖 Agentic Mode
         </button>
 
         <div id="pagesage-status" class="pagesage-status"></div>
@@ -1072,28 +1176,6 @@ function injectOverlay() {
             </button>
           </div>
         </section>
-
-        <section class="pagesage-agent-section" id="pagesage-agent-section" style="display: none;">
-          <div class="pagesage-agent-header">
-            <span>🤖 Agentic AI</span>
-            <button id="pagesage-agent-stop" class="pagesage-btn-link small">Stop</button>
-          </div>
-          <div class="pagesage-agent-status" id="pagesage-agent-status">
-            Ready to execute tasks...
-          </div>
-          <div class="pagesage-agent-log" id="pagesage-agent-log"></div>
-          <div class="pagesage-agent-input-container">
-            <textarea
-              id="pagesage-agent-goal"
-              class="pagesage-agent-input"
-              rows="2"
-              placeholder="What should the agent do? (e.g., 'Find and click the login button', 'Search for products under $50', 'Fill out the contact form')"
-            ></textarea>
-            <button id="pagesage-agent-start" class="pagesage-btn-primary" style="width: 100%; margin-top: 8px;">
-              Start Agent
-            </button>
-          </div>
-        </section>
       </div>
     </div>
   `;
@@ -1103,7 +1185,63 @@ function injectOverlay() {
   overlayElement = tempDiv.firstElementChild;
   document.body.appendChild(overlayElement);
   
+  // Apply position preference or saved position
+  await applyPanelPosition(overlayElement);
+  
   setupOverlayHandlers();
+  
+  // Set default state to minimized (bubble) on initial load
+  isMinimized = true;
+  overlayElement.classList.add("minimized");
+  const toggleBtn = overlayElement.querySelector("#pagesage-toggle");
+  if (toggleBtn) {
+    toggleBtn.textContent = "+";
+  }
+  
+  // Ensure bubble is positioned correctly
+  requestAnimationFrame(async () => {
+    const savedPosition = await getSavedPanelPosition();
+    if (savedPosition && savedPosition.top && savedPosition.left) {
+      // Use saved position
+      overlayElement.style.position = "fixed";
+      overlayElement.style.left = savedPosition.left;
+      overlayElement.style.top = savedPosition.top;
+      overlayElement.style.right = "auto";
+      overlayElement.style.bottom = "auto";
+    } else {
+      // Use default position preference
+      const position = await getPanelPosition();
+      const bubbleSize = 48;
+      let defaultLeft, defaultTop;
+      
+      switch (position) {
+        case "top-left":
+          defaultLeft = "20px";
+          defaultTop = "20px";
+          break;
+        case "bottom-right":
+          defaultLeft = `${window.innerWidth - bubbleSize - 20}px`;
+          defaultTop = `${window.innerHeight - bubbleSize - 20}px`;
+          break;
+        case "bottom-left":
+          defaultLeft = "20px";
+          defaultTop = `${window.innerHeight - bubbleSize - 20}px`;
+          break;
+        case "top-right":
+        default:
+          defaultLeft = `${window.innerWidth - bubbleSize - 20}px`;
+          defaultTop = "20px";
+          break;
+      }
+      
+      overlayElement.style.position = "fixed";
+      overlayElement.style.left = defaultLeft;
+      overlayElement.style.top = defaultTop;
+      overlayElement.style.right = "auto";
+      overlayElement.style.bottom = "auto";
+    }
+  });
+  
   overlayInjected = true;
 }
 
@@ -1132,17 +1270,8 @@ function setupOverlayHandlers() {
   const chatCloseBtn = overlayElement.querySelector("#pagesage-chat-close");
   const chatClearBtn = overlayElement.querySelector("#pagesage-chat-clear");
   const presetRow = overlayElement.querySelector("#pagesage-preset-row");
-  const agentToggleBtn = overlayElement.querySelector("#pagesage-agent-toggle");
-  const agentSection = overlayElement.querySelector("#pagesage-agent-section");
-  const agentStatusEl = overlayElement.querySelector("#pagesage-agent-status");
-  const agentLogEl = overlayElement.querySelector("#pagesage-agent-log");
-  const agentGoalEl = overlayElement.querySelector("#pagesage-agent-goal");
-  const agentStartBtn = overlayElement.querySelector("#pagesage-agent-start");
-  const agentStopBtn = overlayElement.querySelector("#pagesage-agent-stop");
   
   let conversationHistory = [];
-  let agentRunning = false;
-  let agentStopRequested = false;
   let presetsGenerated = false;
   // Normalize URL: remove hash and trailing slash for consistent storage
   const currentUrl = (() => {
@@ -1270,6 +1399,15 @@ function setupOverlayHandlers() {
       // Mark as generating to prevent duplicate calls
       presetsGenerated = true;
 
+      // Show loading indicator
+      presetRow.innerHTML = `
+        <div class="pagesage-preset-loading">
+          <div class="pagesage-preset-loading-spinner"></div>
+          <span>AI is generating preset options...</span>
+        </div>
+      `;
+      presetRow.style.display = "flex";
+
       // Get user persona
       const personaResponse = await chrome.runtime.sendMessage({
         type: "PAGE_SAGE_GET_USER_PERSONA"
@@ -1280,6 +1418,8 @@ function setupOverlayHandlers() {
       const pageContent = extractMainContent();
       if (!pageContent || pageContent.length < 50) {
         console.log("Not enough page content to generate presets");
+        presetRow.style.display = "none";
+        presetRow.innerHTML = "";
         presetsGenerated = false; // Reset flag if we can't generate
         return; // Not enough content to generate presets
       }
@@ -1299,12 +1439,20 @@ function setupOverlayHandlers() {
       } else {
         const errorMsg = response?.error || "Unknown error";
         console.warn("Preset generation failed:", errorMsg);
+        // Hide loading indicator on failure
+        presetRow.style.display = "none";
+        presetRow.innerHTML = "";
         // Don't show error to user - presets are optional
         // Reset flag on failure so it can be retried if needed
         presetsGenerated = false;
       }
     } catch (err) {
       console.error("Preset generation error:", err);
+      // Hide loading indicator on error
+      if (presetRow) {
+        presetRow.style.display = "none";
+        presetRow.innerHTML = "";
+      }
       // Silently fail - presets are optional
       // Reset flag on error so it can be retried if needed
       presetsGenerated = false;
@@ -1346,7 +1494,7 @@ function setupOverlayHandlers() {
     }
   }, 500);
   
-  // Dragging
+  // Dragging - allow dragging both when minimized and expanded
   header.addEventListener("mousedown", (e) => {
     if (e.target.closest("button")) return;
     isDragging = true;
@@ -1355,32 +1503,186 @@ function setupOverlayHandlers() {
     dragOffset.y = e.clientY - rect.top;
     document.addEventListener("mousemove", handleDrag);
     document.addEventListener("mouseup", stopDrag);
+    e.preventDefault(); // Prevent text selection
   });
   
   function handleDrag(e) {
     if (!isDragging) return;
     const x = e.clientX - dragOffset.x;
     const y = e.clientY - dragOffset.y;
-    overlayElement.style.left = `${Math.max(0, Math.min(x, window.innerWidth - overlayElement.offsetWidth))}px`;
-    overlayElement.style.top = `${Math.max(0, Math.min(y, window.innerHeight - overlayElement.offsetHeight))}px`;
+    
+    // Calculate bounds based on whether minimized or not
+    const width = isMinimized ? 48 : overlayElement.offsetWidth;
+    const height = isMinimized ? 48 : overlayElement.offsetHeight;
+    
+    const maxX = window.innerWidth - width;
+    const maxY = window.innerHeight - height;
+    
+    const clampedX = Math.max(0, Math.min(x, maxX));
+    const clampedY = Math.max(0, Math.min(y, maxY));
+    
+    overlayElement.style.left = `${clampedX}px`;
+    overlayElement.style.top = `${clampedY}px`;
     overlayElement.style.right = "auto";
+    overlayElement.style.bottom = "auto";
   }
   
-  function stopDrag() {
+  async function stopDrag() {
+    if (!isDragging) return;
+    
+    // Save the current position before resetting isDragging
+    const rect = overlayElement.getBoundingClientRect();
+    const savedPosition = {
+      top: `${rect.top}px`,
+      left: `${rect.left}px`,
+      right: "auto",
+      bottom: "auto"
+    };
+    
     isDragging = false;
     document.removeEventListener("mousemove", handleDrag);
     document.removeEventListener("mouseup", stopDrag);
+    
+    // Save position asynchronously
+    await savePanelPosition(savedPosition);
+  }
+  
+  /**
+   * Adjust panel position to ensure it's fully visible within viewport.
+   */
+  async function adjustPanelPosition() {
+    if (!overlayElement) return;
+    
+    // Wait for layout to update after removing minimized class
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    
+    const rect = overlayElement.getBoundingClientRect();
+    const panelWidth = rect.width;
+    const panelHeight = rect.height;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    
+    // Get current position
+    const currentLeft = rect.left;
+    const currentTop = rect.top;
+    
+    // Calculate adjusted position
+    let adjustedLeft = currentLeft;
+    let adjustedTop = currentTop;
+    
+    // Adjust horizontal position
+    if (currentLeft < 0) {
+      adjustedLeft = 20; // Move to left edge with padding
+    } else if (currentLeft + panelWidth > viewportWidth) {
+      adjustedLeft = Math.max(20, viewportWidth - panelWidth - 20); // Move to right edge with padding
+    }
+    
+    // Adjust vertical position
+    if (currentTop < 0) {
+      adjustedTop = 20; // Move to top edge with padding
+    } else if (currentTop + panelHeight > viewportHeight) {
+      adjustedTop = Math.max(20, viewportHeight - panelHeight - 20); // Move to bottom edge with padding
+    }
+    
+    // Only update if position changed
+    if (adjustedLeft !== currentLeft || adjustedTop !== currentTop) {
+      overlayElement.style.left = `${adjustedLeft}px`;
+      overlayElement.style.top = `${adjustedTop}px`;
+      overlayElement.style.right = "auto";
+      overlayElement.style.bottom = "auto";
+      
+      // Save adjusted position
+      const savedPosition = {
+        top: `${adjustedTop}px`,
+        left: `${adjustedLeft}px`,
+        right: "auto",
+        bottom: "auto"
+      };
+      await savePanelPosition(savedPosition);
+    }
   }
   
   // Toggle minimize/maximize
-  toggleBtn.addEventListener("click", () => {
+  toggleBtn.addEventListener("click", async (e) => {
+    e.stopPropagation();
     isMinimized = !isMinimized;
     if (isMinimized) {
+      // When minimizing, position bubble center at mouse click position
+      const mouseX = e.clientX;
+      const mouseY = e.clientY;
+      const bubbleSize = 48; // Size of minimized bubble
+      const bubbleHalfSize = bubbleSize / 2;
+      
+      // Calculate position so bubble center is at mouse position
+      const newLeft = mouseX - bubbleHalfSize;
+      const newTop = mouseY - bubbleHalfSize;
+      
+      // Ensure bubble stays within viewport bounds
+      const clampedLeft = Math.max(0, Math.min(newLeft, window.innerWidth - bubbleSize));
+      const clampedTop = Math.max(0, Math.min(newTop, window.innerHeight - bubbleSize));
+      
+      // Add minimized class first
       overlayElement.classList.add("minimized");
+      
+      // Force position after a small delay to ensure CSS is applied
+      requestAnimationFrame(() => {
+        overlayElement.style.position = "fixed";
+        overlayElement.style.left = `${clampedLeft}px`;
+        overlayElement.style.top = `${clampedTop}px`;
+        overlayElement.style.right = "auto";
+        overlayElement.style.bottom = "auto";
+        overlayElement.style.display = "flex";
+        overlayElement.style.visibility = "visible";
+        overlayElement.style.opacity = "1";
+        overlayElement.style.zIndex = "2147483647";
+      });
+      
+      // Save the new position
+      const savedPosition = {
+        top: `${clampedTop}px`,
+        left: `${clampedLeft}px`,
+        right: "auto",
+        bottom: "auto"
+      };
+      await savePanelPosition(savedPosition);
+      
       toggleBtn.textContent = "+";
     } else {
       overlayElement.classList.remove("minimized");
       toggleBtn.textContent = "−";
+      // Adjust position to ensure panel is fully visible
+      await adjustPanelPosition();
+    }
+  });
+  
+  // When minimized, clicking the overlay itself should restore (but not if dragging)
+  let clickStartTime = 0;
+  let clickStartPos = { x: 0, y: 0 };
+  
+  overlayElement.addEventListener("mousedown", (e) => {
+    if (isMinimized && !e.target.closest("button")) {
+      clickStartTime = Date.now();
+      clickStartPos = { x: e.clientX, y: e.clientY };
+    }
+  });
+  
+  overlayElement.addEventListener("click", (e) => {
+    if (isMinimized && !e.target.closest("button") && !isDragging) {
+      // Only restore if it was a quick click (not a drag)
+      const clickDuration = Date.now() - clickStartTime;
+      const clickDistance = Math.sqrt(
+        Math.pow(e.clientX - clickStartPos.x, 2) + 
+        Math.pow(e.clientY - clickStartPos.y, 2)
+      );
+      
+      // If click was quick (< 200ms) and didn't move much (< 5px), restore
+      if (clickDuration < 200 && clickDistance < 5) {
+        isMinimized = false;
+        overlayElement.classList.remove("minimized");
+        toggleBtn.textContent = "−";
+        // Adjust position to ensure panel is fully visible
+        adjustPanelPosition();
+      }
     }
   });
   
@@ -1633,326 +1935,6 @@ function setupOverlayHandlers() {
     }
   });
 
-  // Agentic AI functions
-  function addAgentLog(message, type = "action") {
-    const entry = document.createElement("div");
-    entry.className = `pagesage-agent-log-entry ${type}`;
-    entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
-    agentLogEl.appendChild(entry);
-    agentLogEl.scrollTop = agentLogEl.scrollHeight;
-  }
-
-  function updateAgentStatus(message, type = "") {
-    agentStatusEl.textContent = message;
-    agentStatusEl.className = `pagesage-agent-status ${type}`;
-  }
-
-  function getPageStructure() {
-    const structure = {
-      url: window.location.href,
-      title: document.title,
-      buttons: [],
-      links: [],
-      inputs: [],
-      selectors: [],
-      text: getVisibleText(document.body).substring(0, 2000)
-    };
-
-    // Find interactive elements
-    document.querySelectorAll("button, a, input, select, textarea, [role='button'], [onclick]").forEach((el, idx) => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return;
-      
-      const text = el.textContent?.trim() || el.value || el.placeholder || el.title || el.ariaLabel || "";
-      const tag = el.tagName.toLowerCase();
-      const id = el.id || `element_${idx}`;
-      const className = el.className || "";
-      
-      const elementInfo = {
-        id,
-        tag,
-        text: text.substring(0, 100),
-        visible: rect.top >= 0 && rect.left >= 0 && rect.top < window.innerHeight && rect.left < window.innerWidth,
-        position: { top: rect.top, left: rect.left }
-      };
-
-      if (tag === "button" || el.getAttribute("role") === "button" || el.onclick) {
-        structure.buttons.push(elementInfo);
-      } else if (tag === "a") {
-        structure.links.push(elementInfo);
-      } else if (tag === "input" || tag === "textarea" || tag === "select") {
-        elementInfo.type = el.type || tag;
-        elementInfo.placeholder = el.placeholder || "";
-        structure.inputs.push(elementInfo);
-      }
-    });
-
-    return structure;
-  }
-
-  async function executeAction(action) {
-    try {
-      // Validate action object
-      if (!action || !action.type) {
-        addAgentLog(`Invalid action object: ${JSON.stringify(action)}`, "error");
-        return false;
-      }
-
-      const description = action.description || action.type;
-      addAgentLog(`Executing: ${action.type} - ${description}`, "action");
-      
-      switch (action.type) {
-        case "click":
-          const clickEl = document.querySelector(action.selector) || 
-                         Array.from(document.querySelectorAll("button, a, [role='button']")).find(el => 
-                           (action.text && el.textContent?.includes(action.text)) || 
-                           (action.elementId && el.id === action.elementId)
-                         );
-          if (clickEl) {
-            clickEl.scrollIntoView({ behavior: "smooth", block: "center" });
-            await new Promise(resolve => setTimeout(resolve, 500));
-            clickEl.click();
-            addAgentLog(`Clicked: ${action.text || action.selector || action.elementId}`, "success");
-            return true;
-          } else {
-            addAgentLog(`Could not find element to click: ${action.text || action.selector || action.elementId}`, "error");
-          }
-          break;
-
-        case "type":
-          const inputEl = document.querySelector(action.selector) || 
-                         Array.from(document.querySelectorAll("input, textarea")).find(el => 
-                           (action.elementId && el.id === action.elementId) || 
-                           (action.hint && el.placeholder?.includes(action.hint))
-                         );
-          if (inputEl && action.value) {
-            inputEl.focus();
-            inputEl.value = action.value;
-            inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-            inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-            addAgentLog(`Typed into ${action.selector || action.hint || action.elementId}: ${action.value}`, "success");
-            return true;
-          } else {
-            addAgentLog(`Could not find input field or missing value`, "error");
-          }
-          break;
-
-        case "scroll":
-          const direction = action.direction || "down";
-          window.scrollBy(0, direction === "down" ? 500 : -500);
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          addAgentLog(`Scrolled ${direction}`, "success");
-          return true;
-
-        case "wait":
-          // Ensure duration is a valid number, default to 3000ms for page loads
-          const duration = typeof action.duration === "number" && action.duration > 0 
-            ? Math.min(action.duration, 10000) // Cap at 10 seconds
-            : 3000; // Default 3 seconds for page loads
-          addAgentLog(`Waiting ${duration}ms...`, "thinking");
-          await new Promise(resolve => setTimeout(resolve, duration));
-          addAgentLog(`Waited ${duration}ms`, "success");
-          return true;
-
-        case "search":
-          const searchInput = document.querySelector('input[type="search"], input[placeholder*="search" i], input[name*="search" i]') ||
-                             Array.from(document.querySelectorAll("input")).find(el => 
-                               el.type === "text" && (el.placeholder?.toLowerCase().includes("search") || el.name?.toLowerCase().includes("search"))
-                             );
-          if (searchInput && action.query) {
-            searchInput.focus();
-            searchInput.value = action.query;
-            searchInput.dispatchEvent(new Event("input", { bubbles: true }));
-            
-            // Try to trigger search
-            const searchButton = document.querySelector('button[type="submit"], input[type="submit"]') ||
-                               searchInput.closest("form")?.querySelector("button, input[type='submit']");
-            if (searchButton) {
-              await new Promise(resolve => setTimeout(resolve, 500));
-              searchButton.click();
-            } else {
-              searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
-            }
-            addAgentLog(`Searched for: ${action.query}`, "success");
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            return true;
-          } else {
-            addAgentLog(`Could not find search input or missing query`, "error");
-          }
-          break;
-
-        case "stop":
-          addAgentLog(`Agent decided to stop`, "thinking");
-          return true;
-
-        default:
-          addAgentLog(`Unknown action type: ${action.type}`, "error");
-          return false;
-      }
-      
-      addAgentLog(`Failed to execute: ${action.type}`, "error");
-      return false;
-    } catch (err) {
-      addAgentLog(`Error executing action: ${err.message || String(err)}`, "error");
-      console.error("Action execution error:", err, action);
-      return false;
-    }
-  }
-
-  async function planNextAction(goal, pageStructure, previousActions = []) {
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: "PAGE_SAGE_AGENT_PLAN",
-        payload: {
-          goal,
-          pageStructure,
-          previousActions: previousActions.slice(-5) // Last 5 actions for context
-        }
-      });
-
-      if (response?.ok && response.action) {
-        // Validate and normalize action
-        const action = response.action;
-        if (!action.type) {
-          addAgentLog(`Invalid action from LLM: missing type`, "error");
-          return null;
-        }
-        
-        // Ensure required fields are present
-        if (action.type === "wait" && !action.duration) {
-          action.duration = 3000; // Default wait time
-        }
-        if (action.type === "scroll" && !action.direction) {
-          action.direction = "down";
-        }
-        
-        return action;
-      }
-      
-      if (response?.error) {
-        addAgentLog(`Planning error: ${response.error}`, "error");
-      }
-      
-      return null;
-    } catch (err) {
-      addAgentLog(`Planning error: ${err.message || String(err)}`, "error");
-      console.error("Plan next action error:", err);
-      return null;
-    }
-  }
-
-  async function checkGoalAchieved(goal, pageStructure) {
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: "PAGE_SAGE_AGENT_CHECK",
-        payload: { goal, pageStructure }
-      });
-
-      return response?.ok && response.achieved === true;
-    } catch (err) {
-      return false;
-    }
-  }
-
-  async function runAgent(goal) {
-    if (agentRunning) return;
-    
-    agentRunning = true;
-    agentStopRequested = false;
-    agentLogEl.innerHTML = "";
-    updateAgentStatus("Agent is running...", "running");
-    agentStartBtn.disabled = true;
-    agentGoalEl.disabled = true;
-    
-    const maxSteps = 20;
-    let stepCount = 0;
-    const actionHistory = [];
-
-    try {
-      addAgentLog(`Starting agent with goal: "${goal}"`, "thinking");
-      
-      while (stepCount < maxSteps && !agentStopRequested) {
-        stepCount++;
-        addAgentLog(`Step ${stepCount}: Analyzing page...`, "thinking");
-        
-        const pageStructure = getPageStructure();
-        
-        // Check if goal is achieved
-        const achieved = await checkGoalAchieved(goal, pageStructure);
-        if (achieved) {
-          addAgentLog("Goal achieved! ✅", "success");
-          updateAgentStatus("Goal achieved successfully!", "success");
-          break;
-        }
-
-        // Plan next action
-        addAgentLog("Planning next action...", "thinking");
-        const action = await planNextAction(goal, pageStructure, actionHistory);
-        
-        if (!action || action.type === "stop") {
-          addAgentLog("No more actions to take or agent decided to stop.", "thinking");
-          break;
-        }
-
-        // Execute action
-        const success = await executeAction(action);
-        actionHistory.push({ ...action, success, step: stepCount });
-        
-        if (!success && action.type !== "wait") {
-          addAgentLog(`Action failed, trying alternative approach...`, "error");
-        }
-
-        // Wait for page to update
-        await new Promise(resolve => setTimeout(resolve, 1500));
-      }
-
-      if (stepCount >= maxSteps) {
-        addAgentLog("Reached maximum steps. Stopping.", "error");
-        updateAgentStatus("Reached maximum steps limit.", "error");
-      } else if (agentStopRequested) {
-        addAgentLog("Agent stopped by user.", "error");
-        updateAgentStatus("Stopped by user.", "error");
-      }
-    } catch (err) {
-      addAgentLog(`Agent error: ${err?.message || String(err)}`, "error");
-      updateAgentStatus(`Error: ${err?.message || String(err)}`, "error");
-    } finally {
-      agentRunning = false;
-      agentStartBtn.disabled = false;
-      agentGoalEl.disabled = false;
-      if (!agentStopRequested) {
-        updateAgentStatus("Agent finished.", "");
-      }
-    }
-  }
-
-  // Agent toggle button
-  agentToggleBtn.addEventListener("click", () => {
-    agentSection.style.display = agentSection.style.display === "none" ? "flex" : "none";
-    if (agentSection.style.display !== "none") {
-      agentGoalEl.focus();
-    }
-  });
-
-  // Agent start button
-  agentStartBtn.addEventListener("click", () => {
-    const goal = (agentGoalEl.value || "").trim();
-    if (!goal) {
-      updateAgentStatus("Please enter a goal for the agent.", "error");
-      agentGoalEl.focus();
-      return;
-    }
-    runAgent(goal);
-  });
-
-  // Agent stop button
-  agentStopBtn.addEventListener("click", () => {
-    if (agentRunning) {
-      agentStopRequested = true;
-      updateAgentStatus("Stopping agent...", "error");
-    }
-  });
-
   // Chat input handlers
   chatInputEl.addEventListener("input", () => {
     adjustChatInputHeight();
@@ -2035,12 +2017,14 @@ function setOverlayStatus(text, type = "info") {
 /**
  * Show the overlay.
  */
-function showOverlay() {
+async function showOverlay() {
   if (!overlayInjected) {
-    injectOverlay();
+    await injectOverlay();
   }
   if (overlayElement) {
     overlayElement.style.display = "flex";
+    // Ensure position is applied
+    await applyPanelPosition(overlayElement);
   }
 }
 
