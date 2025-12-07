@@ -2,7 +2,6 @@
 
 const providersListEl = document.getElementById("providersList");
 const addProviderButton = document.getElementById("addProvider");
-const backToPopupLink = document.getElementById("backToPopup");
 const statusEl = document.getElementById("optionsStatus");
 const preferredLanguageEl = document.getElementById("preferredLanguage");
 const includeDomainsEl = document.getElementById("includeDomains");
@@ -335,11 +334,6 @@ userPersonaEl?.addEventListener("blur", () => {
 panelPositionEl?.addEventListener("change", () => {
   panelPosition = panelPositionEl.value || "top-right";
   saveProviders();
-});
-
-backToPopupLink.addEventListener("click", (event) => {
-  event.preventDefault();
-  chrome.action.openPopup?.();
 });
 
 // Collapsible sections functionality

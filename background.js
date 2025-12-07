@@ -608,7 +608,7 @@ async function callOpenAICompatibleLLM(provider, prompt) {
 }
 
 /**
- * Handle messages from popup or content scripts.
+ * Handle messages from content scripts.
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "PAGE_SAGE_CALL_LLM") {
@@ -897,6 +897,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // For all other messages, do nothing.
   return false;
+});
+
+/**
+ * Handle extension icon click - open options page directly.
+ */
+chrome.action.onClicked.addListener(() => {
+  chrome.runtime.openOptionsPage();
 });
 
 

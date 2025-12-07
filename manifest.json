@@ -35,7 +35,6 @@
     "type": "module"
   },
   "action": {
-    "default_popup": "popup.html",
     "default_title": "PageSage AI Reader"
   },
   "options_page": "options.html"
