@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PageSage AI - Model Settings</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="ps-root ps-options">
+    <header class="ps-header">
+      <div class="ps-title">PageSage AI – Models</div>
+      <a href="#" id="backToPopup" class="ps-link-button" title="Open popup">
+        Open popup
+      </a>
+    </header>
+
+    <main class="ps-main">
+      <p class="ps-help">
+        Configure one or more AI suppliers (LLM providers). Credentials are stored in the
+        extension&apos;s private storage and never exposed to web pages.
+      </p>
+
+      <section class="ps-card ps-collapsible">
+        <div class="ps-section-header">
+          <h2 class="ps-section-title">Domain Filtering</h2>
+          <button class="ps-toggle-button" aria-label="Toggle section">
+            <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ps-section-content">
+        <p class="ps-help">
+          Control which pages the PageSage overlay appears on. Leave empty to show on all pages.
+        </p>
+        <label class="ps-label">
+          Include domains (one per line)
+          <small style="color: #6b7280; display: block; margin-top: 4px;">
+            Examples: example.com, *.github.com, localhost
+          </small>
+          <textarea
+            id="includeDomains"
+            class="ps-textarea"
+            rows="4"
+            placeholder="example.com&#10;*.github.com&#10;localhost"
+          ></textarea>
+        </label>
+        <label class="ps-label">
+          Exclude domains (one per line)
+          <small style="color: #6b7280; display: block; margin-top: 4px;">
+            Examples: admin.example.com, *.internal.com
+          </small>
+          <textarea
+            id="excludeDomains"
+            class="ps-textarea"
+            rows="4"
+            placeholder="admin.example.com&#10;*.internal.com"
+          ></textarea>
+        </label>
+        <p class="ps-help" style="font-size: 11px; color: #6b7280;">
+          <strong>Note:</strong> Exclude rules take precedence over include rules. Wildcards (*) are supported.
+        </p>
+        </div>
+      </section>
+
+      <section class="ps-card ps-collapsible">
+        <div class="ps-section-header">
+          <h2 class="ps-section-title">User Persona & Preferences</h2>
+          <button class="ps-toggle-button" aria-label="Toggle section">
+            <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ps-section-content">
+        <p class="ps-help">
+          Describe your role, interests, or preferences. This helps AI generate more relevant preset options for each page.
+          Examples: "I'm a software developer", "I'm interested in business and finance", "I prefer concise technical explanations"
+        </p>
+        <label class="ps-label">
+          Your persona or preferences
+          <textarea
+            id="userPersona"
+            class="ps-textarea"
+            rows="3"
+            placeholder="e.g., I'm a software developer interested in technical documentation and code examples"
+          ></textarea>
+        </label>
+        </div>
+      </section>
+
+      <section class="ps-card ps-collapsible">
+        <div class="ps-section-header">
+          <h2 class="ps-section-title">Language Preference</h2>
+          <button class="ps-toggle-button" aria-label="Toggle section">
+            <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ps-section-content">
+        <p class="ps-help">
+          Choose the default language for AI responses. This applies to all pages
+          unless you explicitly ask for a different language in your prompt.
+        </p>
+        <label class="ps-label">
+          Preferred response language
+          <select id="preferredLanguage" class="ps-input">
+            <option value="en">English</option>
+            <option value="zh-CN">Chinese (Simplified)</option>
+          </select>
+        </label>
+        </div>
+      </section>
+
+      <section class="ps-card ps-collapsible">
+        <div class="ps-section-header">
+          <h2 class="ps-section-title">Preset Generation</h2>
+          <button class="ps-toggle-button" aria-label="Toggle section">
+            <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ps-section-content">
+        <p class="ps-help">
+          Select a dedicated LLM model for generating preset options. If not set, the default model will be used.
+          This allows you to use a faster or cheaper model specifically for preset generation.
+        </p>
+        <label class="ps-label">
+          Preset generation model
+          <select id="presetProvider" class="ps-input">
+            <option value="">Use default model</option>
+          </select>
+        </label>
+        </div>
+      </section>
+
+      <section class="ps-card ps-collapsible">
+        <div class="ps-section-header">
+          <h2 class="ps-section-title">Providers</h2>
+          <button class="ps-toggle-button" aria-label="Toggle section">
+            <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ps-section-content">
+        <label class="ps-label">
+          Select provider to edit
+          <select id="providersList" class="ps-input">
+            <option value="">-- Select a provider --</option>
+          </select>
+        </label>
+        <button id="addProvider" class="ps-secondary-button" style="margin-bottom: 8px;">
+          Add new provider
+        </button>
+        <form id="providerForm" class="ps-form">
+          <input type="hidden" id="providerId" />
+
+          <label class="ps-label">
+            Display name
+            <input id="providerName" class="ps-input" placeholder="e.g. OpenAI GPT-4.1" />
+          </label>
+
+          <label class="ps-label">
+            Type
+            <select id="providerType" class="ps-input">
+              <option value="openai-compatible">OpenAI-compatible chat API</option>
+            </select>
+          </label>
+
+          <label class="ps-label">
+            API base URL
+            <input
+              id="providerBaseUrl"
+              class="ps-input"
+              placeholder="https://api.openai.com/v1/chat/completions"
+            />
+          </label>
+
+          <label class="ps-label">
+            API key
+            <input
+              id="providerApiKey"
+              class="ps-input"
+              type="password"
+              autocomplete="off"
+              placeholder="Your secret API key"
+            />
+          </label>
+
+          <label class="ps-label">
+            Model name
+            <input
+              id="providerModel"
+              class="ps-input"
+              placeholder="e.g. gpt-4.1-mini"
+            />
+          </label>
+
+          <label class="ps-label">
+            Set as default
+            <input id="providerActive" type="checkbox" />
+          </label>
+
+          <div class="ps-form-actions">
+            <button type="submit" class="ps-primary-button">
+              Save provider
+            </button>
+            <button type="button" id="deleteProvider" class="ps-danger-button" disabled>
+              Delete provider
+            </button>
+          </div>
+        </form>
+        </div>
+      </section>
+
+      <div id="optionsStatus" class="ps-status"></div>
+    </main>
+
+    <script src="options.js"></script>
+  </body>
+</html>
+
+

@@ -1,0 +1,228 @@
+/* PageSage Overlay - Persistent panel injected into pages */
+
+#pagesage-overlay {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  width: 380px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.1);
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  color: #0f172a;
+  overflow: hidden;
+  user-select: none;
+}
+
+#pagesage-overlay.minimized {
+  height: auto;
+}
+
+#pagesage-overlay.minimized .pagesage-overlay-body {
+  display: none;
+}
+
+.pagesage-overlay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  color: #ffffff;
+  cursor: move;
+  border-radius: 12px 12px 0 0;
+}
+
+.pagesage-overlay-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.pagesage-overlay-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.pagesage-btn-icon {
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0;
+  transition: background 0.2s;
+}
+
+.pagesage-btn-icon:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.pagesage-overlay-body {
+  padding: 12px;
+  overflow-y: auto;
+  max-height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pagesage-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #374151;
+}
+
+.pagesage-textarea {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5f5;
+  font-size: 13px;
+  resize: vertical;
+  outline: none;
+  background: #ffffff;
+  font-family: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pagesage-textarea:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.2);
+}
+
+.pagesage-btn-primary,
+.pagesage-btn-secondary,
+.pagesage-btn-link {
+  border-radius: 6px;
+  border: none;
+  font-size: 13px;
+  padding: 6px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-family: inherit;
+  transition: opacity 0.2s;
+}
+
+.pagesage-btn-primary {
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  color: #ffffff;
+  font-weight: 500;
+  width: 100%;
+}
+
+.pagesage-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pagesage-btn-secondary {
+  background: #e5e7eb;
+  color: #111827;
+  width: 100%;
+}
+
+.pagesage-btn-danger {
+  background: #fee2e2;
+  color: #b91c1c;
+  width: 100%;
+}
+
+.pagesage-btn-link {
+  background: transparent;
+  color: #4f46e5;
+  padding: 0;
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.pagesage-btn-link.small {
+  font-size: 11px;
+}
+
+.pagesage-status {
+  min-height: 16px;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.pagesage-status.error {
+  color: #b91c1c;
+}
+
+.pagesage-status.success {
+  color: #15803d;
+}
+
+.pagesage-output-section {
+  border-radius: 10px;
+  background: #f1f5f9;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pagesage-output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.pagesage-output {
+  margin: 0;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
+  color: #111827;
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  cursor: text;
+}
+
+.pagesage-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pagesage-chip {
+  border-radius: 999px;
+  border: none;
+  padding: 4px 10px;
+  font-size: 11px;
+  background: #e0e7ff;
+  color: #3730a3;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pagesage-chip:hover {
+  background: #c7d2fe;
+}
+

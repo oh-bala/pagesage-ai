@@ -1,0 +1,402 @@
+// PageSage AI Reader - options page logic
+
+const providersListEl = document.getElementById("providersList");
+const addProviderButton = document.getElementById("addProvider");
+const backToPopupLink = document.getElementById("backToPopup");
+const statusEl = document.getElementById("optionsStatus");
+const preferredLanguageEl = document.getElementById("preferredLanguage");
+const includeDomainsEl = document.getElementById("includeDomains");
+const excludeDomainsEl = document.getElementById("excludeDomains");
+const userPersonaEl = document.getElementById("userPersona");
+const presetProviderEl = document.getElementById("presetProvider");
+
+const formEl = document.getElementById("providerForm");
+const idEl = document.getElementById("providerId");
+const nameEl = document.getElementById("providerName");
+const typeEl = document.getElementById("providerType");
+const baseUrlEl = document.getElementById("providerBaseUrl");
+const apiKeyEl = document.getElementById("providerApiKey");
+const modelEl = document.getElementById("providerModel");
+const activeEl = document.getElementById("providerActive");
+const deleteButton = document.getElementById("deleteProvider");
+
+let providers = [];
+let activeProviderId = null;
+let presetProviderId = null;
+let preferredLanguage = "en";
+let includeDomains = [];
+let excludeDomains = [];
+let userPersona = "";
+
+function setStatus(text, type = "info") {
+  statusEl.textContent = text || "";
+  statusEl.dataset.type = type;
+}
+
+function generateId() {
+  return `prov_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function renderProvidersList() {
+  if (!providersListEl) return;
+  
+  // Store current selection
+  const currentValue = providersListEl.value;
+  
+  // Clear existing options except the first placeholder
+  providersListEl.innerHTML = '<option value="">-- Select a provider --</option>';
+
+  if (!providers.length) {
+    // Still update preset provider dropdown (will show only "Use default model")
+    renderPresetProviderOptions();
+    return;
+  }
+
+  for (const provider of providers) {
+    const option = document.createElement("option");
+    option.value = provider.id;
+    let displayText = provider.name || "(unnamed provider)";
+    if (provider.id === activeProviderId) {
+      displayText += " [default]";
+    }
+    option.textContent = displayText;
+    providersListEl.appendChild(option);
+  }
+  
+  // Restore selection if it still exists
+  if (currentValue && providers.find(p => p.id === currentValue)) {
+    providersListEl.value = currentValue;
+  } else {
+    providersListEl.value = "";
+  }
+  
+  // Update preset provider dropdown when providers list changes
+  renderPresetProviderOptions();
+}
+
+function renderPresetProviderOptions() {
+  if (!presetProviderEl) return;
+  
+  // Store current selection
+  const currentValue = presetProviderEl.value;
+  
+  // Clear existing options except the first "Use default model" option
+  presetProviderEl.innerHTML = '<option value="">Use default model</option>';
+  
+  // Add all providers as options
+  for (const provider of providers) {
+    const option = document.createElement("option");
+    option.value = provider.id;
+    option.textContent = `${provider.name || "(unnamed provider)"} (${provider.model || "no model"})`;
+    if (provider.id === activeProviderId) {
+      option.textContent += " [default]";
+    }
+    presetProviderEl.appendChild(option);
+  }
+  
+  // Restore selection if it still exists
+  if (currentValue && providers.find(p => p.id === currentValue)) {
+    presetProviderEl.value = currentValue;
+  } else if (presetProviderId) {
+    presetProviderEl.value = presetProviderId;
+  } else {
+    presetProviderEl.value = "";
+  }
+}
+
+async function loadProviders() {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(
+      { type: "PAGE_SAGE_GET_PROVIDERS" },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          setStatus(chrome.runtime.lastError.message, "error");
+          resolve();
+          return;
+        }
+        if (!response?.ok) {
+          setStatus(response?.error || "Could not load providers.", "error");
+          resolve();
+          return;
+        }
+        providers = response.providers || [];
+        activeProviderId = response.activeId || null;
+        presetProviderId = response.presetProviderId || null;
+        preferredLanguage = response.preferredLanguage || "en";
+        includeDomains = response.includeDomains || [];
+        excludeDomains = response.excludeDomains || [];
+        userPersona = response.userPersona || "";
+        
+        if (preferredLanguageEl) {
+          preferredLanguageEl.value = preferredLanguage;
+        }
+        if (includeDomainsEl) {
+          includeDomainsEl.value = includeDomains.join("\n");
+        }
+        if (excludeDomainsEl) {
+          excludeDomainsEl.value = excludeDomains.join("\n");
+        }
+        if (userPersonaEl) {
+          userPersonaEl.value = userPersona;
+        }
+        renderProvidersList();
+        resolve();
+      }
+    );
+  });
+}
+
+async function saveProviders() {
+  // Parse domain filters
+  const includeText = includeDomainsEl?.value.trim() || "";
+  const excludeText = excludeDomainsEl?.value.trim() || "";
+  includeDomains = includeText ? includeText.split("\n").map(d => d.trim()).filter(d => d) : [];
+  excludeDomains = excludeText ? excludeText.split("\n").map(d => d.trim()).filter(d => d) : [];
+  userPersona = userPersonaEl?.value.trim() || "";
+  presetProviderId = presetProviderEl?.value || null;
+  
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(
+      {
+        type: "PAGE_SAGE_SAVE_PROVIDERS",
+        payload: { 
+          providers, 
+          activeId: activeProviderId,
+          presetProviderId: presetProviderId || null,
+          preferredLanguage,
+          includeDomains,
+          excludeDomains,
+          userPersona
+        }
+      },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          setStatus(chrome.runtime.lastError.message, "error");
+          resolve();
+          return;
+        }
+        if (!response?.ok) {
+          setStatus(response?.error || "Could not save providers.", "error");
+          resolve();
+          return;
+        }
+        setStatus("Saved.", "success");
+        resolve();
+      }
+    );
+  });
+}
+
+function clearForm() {
+  idEl.value = "";
+  nameEl.value = "";
+  typeEl.value = "openai-compatible";
+  baseUrlEl.value = "https://api.openai.com/v1/chat/completions";
+  apiKeyEl.value = "";
+  modelEl.value = "gpt-4.1-mini";
+  activeEl.checked = false;
+  deleteButton.disabled = true;
+}
+
+function fillForm(provider) {
+  idEl.value = provider.id;
+  nameEl.value = provider.name || "";
+  typeEl.value = provider.type || "openai-compatible";
+  baseUrlEl.value =
+    provider.apiBaseUrl || "https://api.openai.com/v1/chat/completions";
+  apiKeyEl.value = provider.apiKey || "";
+  modelEl.value = provider.model || "gpt-4.1-mini";
+  activeEl.checked = provider.id === activeProviderId;
+  deleteButton.disabled = false;
+}
+
+providersListEl.addEventListener("change", (event) => {
+  const id = event.target.value;
+  if (!id) {
+    clearForm();
+    return;
+  }
+  const provider = providers.find((p) => p.id === id);
+  if (!provider) return;
+  fillForm(provider);
+});
+
+addProviderButton.addEventListener("click", () => {
+  clearForm();
+  setStatus("");
+  if (providersListEl) {
+    providersListEl.value = "";
+  }
+  nameEl.focus();
+});
+
+formEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const id = idEl.value || generateId();
+  const provider = {
+    id,
+    name: nameEl.value.trim() || "Unnamed provider",
+    type: typeEl.value || "openai-compatible",
+    apiBaseUrl: baseUrlEl.value.trim(),
+    apiKey: apiKeyEl.value.trim(),
+    model: modelEl.value.trim()
+  };
+
+  if (!provider.apiBaseUrl) {
+    setStatus("API base URL is required.", "error");
+    baseUrlEl.focus();
+    return;
+  }
+  if (!provider.apiKey) {
+    setStatus("API key is required.", "error");
+    apiKeyEl.focus();
+    return;
+  }
+  if (!provider.model) {
+    setStatus("Model name is required.", "error");
+    modelEl.focus();
+    return;
+  }
+
+  const existingIndex = providers.findIndex((p) => p.id === id);
+  if (existingIndex >= 0) {
+    providers[existingIndex] = provider;
+  } else {
+    providers.push(provider);
+  }
+
+  if (activeEl.checked || !activeProviderId) {
+    activeProviderId = id;
+  }
+
+  await saveProviders();
+  renderProvidersList();
+  // Select the saved provider in dropdown
+  if (providersListEl) {
+    providersListEl.value = provider.id;
+  }
+  fillForm(provider);
+});
+
+presetProviderEl?.addEventListener("change", () => {
+  presetProviderId = presetProviderEl.value || null;
+  saveProviders();
+});
+
+deleteButton.addEventListener("click", async () => {
+  const id = idEl.value;
+  if (!id) return;
+
+  providers = providers.filter((p) => p.id !== id);
+  if (activeProviderId === id) {
+    activeProviderId = providers[0]?.id || null;
+  }
+  if (presetProviderId === id) {
+    presetProviderId = null;
+    if (presetProviderEl) {
+      presetProviderEl.value = "";
+    }
+  }
+
+  await saveProviders();
+  renderProvidersList();
+  clearForm();
+  if (providersListEl) {
+    providersListEl.value = "";
+  }
+});
+
+preferredLanguageEl?.addEventListener("change", () => {
+  preferredLanguage = preferredLanguageEl.value || "en";
+  saveProviders();
+});
+
+includeDomainsEl?.addEventListener("blur", () => {
+  saveProviders();
+});
+
+excludeDomainsEl?.addEventListener("blur", () => {
+  saveProviders();
+});
+
+userPersonaEl?.addEventListener("blur", () => {
+  saveProviders();
+});
+
+backToPopupLink.addEventListener("click", (event) => {
+  event.preventDefault();
+  chrome.action.openPopup?.();
+});
+
+// Collapsible sections functionality
+function initCollapsibleSections() {
+  const sections = document.querySelectorAll('.ps-collapsible');
+  
+  // Load saved collapsed state from localStorage
+  const savedState = JSON.parse(localStorage.getItem('pagesage-collapsed-sections') || '{}');
+  
+  sections.forEach((section, index) => {
+    const header = section.querySelector('.ps-section-header');
+    const toggleButton = section.querySelector('.ps-toggle-button');
+    const sectionTitle = section.querySelector('.ps-section-title');
+    const sectionId = sectionTitle?.textContent.trim() || `section-${index}`;
+    
+    // Restore saved state
+    if (savedState[sectionId]) {
+      section.classList.add('ps-collapsed');
+    }
+    
+    // Add click handler to header
+    if (header) {
+      header.addEventListener('click', (e) => {
+        // Don't toggle if clicking the toggle button directly (it has its own handler)
+        if (e.target.closest('.ps-toggle-button')) {
+          return;
+        }
+        toggleSection(section, sectionId);
+      });
+    }
+    
+    // Add click handler to toggle button
+    if (toggleButton) {
+      toggleButton.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSection(section, sectionId);
+      });
+    }
+  });
+}
+
+function toggleSection(section, sectionId) {
+  const isCollapsed = section.classList.contains('ps-collapsed');
+  
+  if (isCollapsed) {
+    section.classList.remove('ps-collapsed');
+  } else {
+    section.classList.add('ps-collapsed');
+  }
+  
+  // Save state to localStorage
+  const savedState = JSON.parse(localStorage.getItem('pagesage-collapsed-sections') || '{}');
+  savedState[sectionId] = !isCollapsed;
+  localStorage.setItem('pagesage-collapsed-sections', JSON.stringify(savedState));
+}
+
+(async () => {
+  await loadProviders();
+  if (providers.length) {
+    // Select first provider in dropdown and fill form
+    if (providersListEl) {
+      providersListEl.value = providers[0].id;
+    }
+    fillForm(providers[0]);
+  } else {
+    clearForm();
+  }
+  
+  // Initialize collapsible sections
+  initCollapsibleSections();
+})();
+
+
