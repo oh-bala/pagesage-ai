@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PageSage AI - Chat History</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="ps-root ps-history">
+    <header class="ps-header">
+      <div class="ps-title">PageSage AI – Chat History</div>
+      <a href="options.html" class="ps-link-button">Settings</a>
+    </header>
+
+    <main class="ps-main">
+      <!-- Search and Filters -->
+      <section class="ps-card">
+        <div class="ps-search-section">
+          <label class="ps-label" for="historySearch">
+            Search conversations
+            <input
+              id="historySearch"
+              type="text"
+              class="ps-input ps-search-input"
+              placeholder="Search across all messages..."
+            />
+          </label>
+          
+          <div class="ps-filters-row">
+            <label class="ps-label ps-filter-label">
+              Domain
+              <select id="domainFilter" class="ps-input ps-filter-select">
+                <option value="">All domains</option>
+              </select>
+            </label>
+            
+            <label class="ps-label ps-filter-label">
+              Tags
+              <select id="tagFilter" class="ps-input ps-filter-select">
+                <option value="">All tags</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Statistics -->
+      <section class="ps-card ps-stats-section">
+        <div class="ps-stats-grid">
+          <div class="ps-stat-item">
+            <div class="ps-stat-value" id="totalHistories">0</div>
+            <div class="ps-stat-label">Total Conversations</div>
+          </div>
+          <div class="ps-stat-item">
+            <div class="ps-stat-value" id="totalDomains">0</div>
+            <div class="ps-stat-label">Domains</div>
+          </div>
+          <div class="ps-stat-item">
+            <div class="ps-stat-value" id="totalMessages">0</div>
+            <div class="ps-stat-label">Total Messages</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- History List -->
+      <section class="ps-card">
+        <div class="ps-history-header">
+          <h2 class="ps-section-title">Conversations</h2>
+          <button id="refreshHistories" class="ps-secondary-button ps-small-button">Refresh</button>
+        </div>
+        <div id="historiesList" class="ps-histories-list">
+          <div class="ps-loading">Loading histories...</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- History View Modal -->
+    <div id="historyModal" class="ps-modal" style="display: none;">
+      <div class="ps-modal-content">
+        <div class="ps-modal-header">
+          <h3 class="ps-modal-title" id="modalTitle">Conversation</h3>
+          <button id="closeModal" class="ps-modal-close">×</button>
+        </div>
+        <div class="ps-modal-body">
+          <div id="modalUrl" class="ps-modal-url"></div>
+          <div id="modalTags" class="ps-modal-tags"></div>
+          <div class="ps-modal-add-tag">
+            <input
+              id="addTagInput"
+              type="text"
+              class="ps-input ps-add-tag-input"
+              placeholder="Add a manual tag..."
+            />
+            <button id="addTagBtn" class="ps-secondary-button ps-small-button">Add Tag</button>
+          </div>
+          <div id="modalMessages" class="ps-modal-messages"></div>
+        </div>
+        <div class="ps-modal-footer">
+          <button id="openUrlBtn" class="ps-primary-button">Open Page</button>
+          <button id="generateTagsBtn" class="ps-secondary-button">Generate AI Tags</button>
+          <button id="deleteHistoryBtn" class="ps-danger-button">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="history.js"></script>
+  </body>
+</html>
+

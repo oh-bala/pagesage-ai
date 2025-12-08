@@ -9,6 +9,7 @@ const STORAGE_KEYS = {
   INCLUDE_DOMAINS: "pagesage_include_domains",
   EXCLUDE_DOMAINS: "pagesage_exclude_domains",
   CHAT_HISTORIES: "pagesage_chat_histories",
+  HISTORY_TAGS: "pagesage_history_tags",
   USER_PERSONA: "pagesage_user_persona",
   PANEL_POSITION: "pagesage_panel_position"
 };
@@ -174,6 +175,52 @@ async function getChatHistory(url) {
 }
 
 /**
+ * Extract domain from URL.
+ */
+function extractDomain(url) {
+  try {
+    return new URL(url).hostname;
+  } catch (e) {
+    return url;
+  }
+}
+
+/**
+ * Get history metadata (tags, domain, etc.) for a URL.
+ */
+async function getHistoryMetadata(url) {
+  return new Promise((resolve) => {
+    chrome.storage.local.get([STORAGE_KEYS.HISTORY_TAGS], (result) => {
+      const normalizedUrl = normalizeUrl(url);
+      const metadata = (result[STORAGE_KEYS.HISTORY_TAGS] || {})[normalizedUrl] || {};
+      resolve({
+        domain: metadata.domain || extractDomain(url),
+        lastModified: metadata.lastModified || Date.now(),
+        messageCount: metadata.messageCount || 0,
+        tags: metadata.tags || { ai: [], manual: [] }
+      });
+    });
+  });
+}
+
+/**
+ * Update history metadata.
+ */
+async function updateHistoryMetadata(url, updates) {
+  return new Promise((resolve) => {
+    chrome.storage.local.get([STORAGE_KEYS.HISTORY_TAGS], (result) => {
+      const normalizedUrl = normalizeUrl(url);
+      const allMetadata = result[STORAGE_KEYS.HISTORY_TAGS] || {};
+      allMetadata[normalizedUrl] = {
+        ...allMetadata[normalizedUrl],
+        ...updates
+      };
+      chrome.storage.local.set({ [STORAGE_KEYS.HISTORY_TAGS]: allMetadata }, () => resolve());
+    });
+  });
+}
+
+/**
  * Save chat history for a specific URL.
  * Uses normalized URL for consistent storage.
  */
@@ -190,12 +237,27 @@ async function saveChatHistory(url, conversationHistory) {
       
       if (conversationHistory && conversationHistory.length > 0) {
         histories[normalizedUrl] = conversationHistory;
+        // Update metadata
+        updateHistoryMetadata(normalizedUrl, {
+          domain: extractDomain(normalizedUrl),
+          lastModified: Date.now(),
+          messageCount: conversationHistory.length
+        });
       } else {
         // Remove empty histories
         delete histories[normalizedUrl];
         if (url !== normalizedUrl) {
           delete histories[url];
         }
+        // Also remove metadata
+        chrome.storage.local.get([STORAGE_KEYS.HISTORY_TAGS], (tagsResult) => {
+          const allMetadata = tagsResult[STORAGE_KEYS.HISTORY_TAGS] || {};
+          delete allMetadata[normalizedUrl];
+          if (url !== normalizedUrl) {
+            delete allMetadata[url];
+          }
+          chrome.storage.local.set({ [STORAGE_KEYS.HISTORY_TAGS]: allMetadata }, () => {});
+        });
       }
       chrome.storage.local.set({ [STORAGE_KEYS.CHAT_HISTORIES]: histories }, () => resolve());
     });
@@ -208,14 +270,20 @@ async function saveChatHistory(url, conversationHistory) {
  */
 async function clearChatHistory(url) {
   return new Promise((resolve) => {
-    chrome.storage.local.get([STORAGE_KEYS.CHAT_HISTORIES], (result) => {
+    chrome.storage.local.get([STORAGE_KEYS.CHAT_HISTORIES, STORAGE_KEYS.HISTORY_TAGS], (result) => {
       const histories = result[STORAGE_KEYS.CHAT_HISTORIES] || {};
+      const allMetadata = result[STORAGE_KEYS.HISTORY_TAGS] || {};
       const normalizedUrl = normalizeUrl(url);
       delete histories[normalizedUrl];
+      delete allMetadata[normalizedUrl];
       if (url !== normalizedUrl) {
         delete histories[url];
+        delete allMetadata[url];
       }
-      chrome.storage.local.set({ [STORAGE_KEYS.CHAT_HISTORIES]: histories }, () => resolve());
+      chrome.storage.local.set({ 
+        [STORAGE_KEYS.CHAT_HISTORIES]: histories,
+        [STORAGE_KEYS.HISTORY_TAGS]: allMetadata
+      }, () => resolve());
     });
   });
 }
@@ -889,6 +957,170 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: true });
       } catch (err) {
         console.error("Clear chat history error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_GET_ALL_HISTORIES") {
+    (async () => {
+      try {
+        chrome.storage.local.get([STORAGE_KEYS.CHAT_HISTORIES, STORAGE_KEYS.HISTORY_TAGS], (result) => {
+          const histories = result[STORAGE_KEYS.CHAT_HISTORIES] || {};
+          const allMetadata = result[STORAGE_KEYS.HISTORY_TAGS] || {};
+          
+          const historyList = Object.entries(histories).map(([url, conversationHistory]) => {
+            const metadata = allMetadata[url] || {};
+            return {
+              url,
+              conversationHistory,
+              domain: metadata.domain || extractDomain(url),
+              lastModified: metadata.lastModified || Date.now(),
+              messageCount: conversationHistory.length,
+              tags: metadata.tags || { ai: [], manual: [] }
+            };
+          });
+          
+          sendResponse({ ok: true, histories: historyList });
+        });
+      } catch (err) {
+        console.error("Get all histories error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_GENERATE_TAGS") {
+    (async () => {
+      try {
+        const { url, conversationHistory } = message.payload || {};
+        if (!url || !conversationHistory || !Array.isArray(conversationHistory)) {
+          sendResponse({ ok: false, error: "Missing URL or conversation history." });
+          return;
+        }
+
+        const provider = await getActiveProvider();
+        if (!provider) {
+          sendResponse({ ok: false, error: "No provider configured." });
+          return;
+        }
+
+        // Build conversation summary for tag generation
+        const conversationText = conversationHistory
+          .map(msg => `${msg.role === "user" ? "User" : "Assistant"}: ${msg.content}`)
+          .join("\n\n");
+
+        const preferredLanguage = await getPreferredLanguage();
+        let languageInstruction = "";
+        if (preferredLanguage === "zh-CN") {
+          languageInstruction = " Always respond in Chinese (Simplified).";
+        }
+
+        const prompt = `Analyze the following conversation and generate 3-5 relevant tags/keywords that describe the main topics, themes, or purposes of this conversation. Tags should be concise (1-3 words each), lowercase, and separated by commas.
+
+Conversation:
+${conversationText.substring(0, 3000)}${languageInstruction}
+
+Return ONLY a comma-separated list of tags, no explanation, no markdown. Example: "javascript, api documentation, troubleshooting"`;
+
+        if (provider.type === "openai-compatible") {
+          const url_endpoint = buildOpenAICompatibleUrl(provider);
+          const headers = {
+            "Content-Type": "application/json"
+          };
+
+          if (provider.apiKey) {
+            headers["Authorization"] = `Bearer ${provider.apiKey}`;
+          }
+
+          const body = {
+            model: provider.model || "gpt-4.1-mini",
+            messages: [
+              {
+                role: "system",
+                content: "You are a helpful assistant that generates concise tags for conversations. Always return only a comma-separated list of tags."
+              },
+              {
+                role: "user",
+                content: prompt
+              }
+            ],
+            temperature: 0.7,
+            max_tokens: 200
+          };
+
+          const response = await fetch(url_endpoint, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body)
+          });
+
+          if (!response.ok) {
+            const text = await response.text();
+            throw new Error(`Tag generation failed (${response.status}): ${text}`);
+          }
+
+          const data = await response.json();
+          const choice = data.choices && data.choices[0];
+          const tagsText = extractContentFromChoice(choice);
+          
+          if (!tagsText) {
+            throw new Error("Unexpected LLM response format for tag generation.");
+          }
+
+          // Parse tags
+          const tags = tagsText
+            .split(",")
+            .map(tag => tag.trim().toLowerCase())
+            .filter(tag => tag.length > 0)
+            .slice(0, 5); // Limit to 5 tags
+
+          sendResponse({ ok: true, tags });
+        } else {
+          throw new Error(`Unsupported provider type: ${provider.type}`);
+        }
+      } catch (err) {
+        console.error("Generate tags error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_UPDATE_TAGS") {
+    (async () => {
+      try {
+        const { url, tags } = message.payload || {};
+        if (!url) {
+          sendResponse({ ok: false, error: "Missing URL." });
+          return;
+        }
+
+        const normalizedUrl = normalizeUrl(url);
+        await updateHistoryMetadata(normalizedUrl, { tags: tags || { ai: [], manual: [] } });
+        sendResponse({ ok: true });
+      } catch (err) {
+        console.error("Update tags error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_DELETE_HISTORY") {
+    (async () => {
+      try {
+        const { url } = message.payload || {};
+        if (!url) {
+          sendResponse({ ok: false, error: "Missing URL." });
+          return;
+        }
+        await clearChatHistory(url);
+        sendResponse({ ok: true });
+      } catch (err) {
+        console.error("Delete history error:", err);
         sendResponse({ ok: false, error: err?.message || String(err) });
       }
     })();
