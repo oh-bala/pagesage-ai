@@ -886,34 +886,82 @@ function injectOverlayCSS() {
     .pagesage-resize-handle:hover::after {
       background: #4f46e5;
     }
-    .pagesage-chat-section {
+    .pagesage-tabs-section {
       border-radius: 10px;
       background: #ffffff;
       border: 1px solid #e5e7eb;
       display: flex;
       flex-direction: column;
-      max-height: 400px;
+      margin-top: 8px;
       overflow: hidden;
     }
-    .pagesage-chat-header {
+    .pagesage-tabs-header {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 12px;
       border-bottom: 1px solid #e5e7eb;
-      font-size: 12px;
-      font-weight: 600;
+      background: #f9fafb;
+    }
+    .pagesage-tab {
+      flex: 1;
+      padding: 10px 16px;
+      border: none;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 500;
+      color: #6b7280;
+      cursor: pointer;
+      transition: all 0.2s;
+      border-bottom: 2px solid transparent;
+      font-family: inherit;
+    }
+    .pagesage-tab:hover {
+      background: #f3f4f6;
       color: #374151;
-      flex-shrink: 0;
+    }
+    .pagesage-tab.pagesage-tab-active {
+      color: #4f46e5;
+      border-bottom-color: #4f46e5;
+      background: #ffffff;
+    }
+    .pagesage-tab-content {
+      display: none;
+      flex-direction: column;
+      padding: 12px;
+      max-height: 500px;
+      overflow-y: auto;
+    }
+    .pagesage-tab-content.pagesage-tab-content-active {
+      display: flex;
+    }
+    .pagesage-summary-header {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 8px;
+    }
+    .pagesage-summary-content {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pagesage-chat-section-inline {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #e5e7eb;
+    }
+    .pagesage-chat-header-inline {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e5e7eb;
     }
     .pagesage-chat-messages {
-      flex: 1;
       overflow-y: auto;
-      padding: 12px;
+      padding: 12px 0;
       display: flex;
       flex-direction: column;
       gap: 16px;
-      min-height: 200px;
+      min-height: 150px;
       max-height: 300px;
     }
     .pagesage-chat-message {
@@ -981,10 +1029,11 @@ function injectOverlayCSS() {
     .pagesage-chat-input-container {
       display: flex;
       gap: 8px;
-      padding: 12px;
+      padding: 12px 0 0 0;
       border-top: 1px solid #e5e7eb;
       align-items: flex-end;
       flex-shrink: 0;
+      margin-top: 8px;
     }
     .pagesage-chat-input {
       flex: 1;
@@ -1113,67 +1162,96 @@ async function injectOverlay() {
         </div>
       </div>
       <div class="pagesage-overlay-body" id="pagesage-overlay-body">
-        <button id="pagesage-preview" class="pagesage-btn-secondary">
-          Select a region
-        </button>
-
-        <label class="pagesage-label" for="pagesage-instruction">
-          What would you like to do with this page?
-        </label>
-        <textarea
-          id="pagesage-instruction"
-          class="pagesage-textarea"
-          rows="3"
-          placeholder="Examples: Summarize this page in 5 bullet points; Explain this article in simple terms..."
-        ></textarea>
-
-        <div class="pagesage-preset-row" id="pagesage-preset-row" style="display: none;">
-          <!-- Presets will be dynamically generated here -->
-        </div>
-
-        <button id="pagesage-run" class="pagesage-btn-primary">
-          Ask PageSage
-        </button>
-
-        <div id="pagesage-status" class="pagesage-status"></div>
-
-        <section class="pagesage-output-section" id="pagesage-output-section">
-          <div class="pagesage-output-header">
-            <span>Answer</span>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <button id="pagesage-chat-toggle" class="pagesage-btn-link small" style="display: none;" title="Enable chat mode">
-                💬 Chat
-              </button>
-              <button id="pagesage-copy" class="pagesage-btn-link small" disabled>
-                Copy
-              </button>
-            </div>
-          </div>
-          <pre id="pagesage-answer" class="pagesage-output"></pre>
-          <div class="pagesage-resize-handle" id="pagesage-resize-handle"></div>
-        </section>
-
-        <section class="pagesage-chat-section" id="pagesage-chat-section" style="display: none;">
-          <div class="pagesage-chat-header">
-            <span>Chat</span>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <button id="pagesage-chat-clear" class="pagesage-btn-link small">Clear History</button>
-              <button id="pagesage-chat-close" class="pagesage-btn-link small">Close</button>
-            </div>
-          </div>
-          <div class="pagesage-chat-messages" id="pagesage-chat-messages"></div>
-          <div class="pagesage-chat-input-container">
-            <textarea
-              id="pagesage-chat-input"
-              class="pagesage-chat-input"
-              rows="1"
-              placeholder="Ask a follow-up question... (Ctrl+Enter or Cmd+Enter to send)"
-            ></textarea>
-            <button id="pagesage-chat-send" class="pagesage-chat-send-btn" disabled>
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M2 7L14 1M14 1L10 15L7 8L2 7M14 1L2 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+        <section class="pagesage-tabs-section" id="pagesage-tabs-section">
+          <div class="pagesage-tabs-header">
+            <button class="pagesage-tab pagesage-tab-active" data-tab="summary" id="pagesage-tab-summary">
+              Quick Summary
             </button>
+            <button class="pagesage-tab" data-tab="interactive" id="pagesage-tab-interactive">
+              Ask PageSage
+            </button>
+          </div>
+          
+          <div class="pagesage-tab-content pagesage-tab-content-active" id="pagesage-tab-content-summary">
+            <div class="pagesage-summary-header">
+              <button id="pagesage-summary-regenerate" class="pagesage-btn-link small" title="Regenerate summary">🔄 Regenerate</button>
+            </div>
+            <div class="pagesage-summary-content">
+              <label class="pagesage-label" for="pagesage-summary-text">
+                Page summary (you can edit this)
+              </label>
+              <textarea
+                id="pagesage-summary-text"
+                class="pagesage-textarea"
+                rows="8"
+                placeholder="Generating summary with page type, main subject, and key points..."
+              ></textarea>
+              <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <button id="pagesage-summary-save" class="pagesage-btn-primary" disabled>
+                  Save to History
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pagesage-tab-content" id="pagesage-tab-content-interactive">
+            <button id="pagesage-preview" class="pagesage-btn-secondary">
+              Select a region
+            </button>
+
+            <label class="pagesage-label" for="pagesage-instruction">
+              What would you like to do with this page?
+            </label>
+            <textarea
+              id="pagesage-instruction"
+              class="pagesage-textarea"
+              rows="3"
+              placeholder="Examples: Summarize this page in 5 bullet points; Explain this article in simple terms..."
+            ></textarea>
+
+            <div class="pagesage-preset-row" id="pagesage-preset-row" style="display: none;">
+              <!-- Presets will be dynamically generated here -->
+            </div>
+
+            <button id="pagesage-run" class="pagesage-btn-primary">
+              Ask PageSage
+            </button>
+
+            <div id="pagesage-status" class="pagesage-status"></div>
+
+            <section class="pagesage-output-section" id="pagesage-output-section">
+              <div class="pagesage-output-header">
+                <span>Answer</span>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                  <button id="pagesage-copy" class="pagesage-btn-link small" disabled>
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <pre id="pagesage-answer" class="pagesage-output"></pre>
+              <div class="pagesage-resize-handle" id="pagesage-resize-handle"></div>
+            </section>
+
+            <div class="pagesage-chat-section-inline">
+              <div class="pagesage-chat-header-inline">
+                <span style="font-weight: 600; font-size: 12px; color: #374151;">Chat</span>
+                <button id="pagesage-chat-clear" class="pagesage-btn-link small">Clear History</button>
+              </div>
+              <div class="pagesage-chat-messages" id="pagesage-chat-messages"></div>
+              <div class="pagesage-chat-input-container">
+                <textarea
+                  id="pagesage-chat-input"
+                  class="pagesage-chat-input"
+                  rows="1"
+                  placeholder="Ask a follow-up question... (Ctrl+Enter or Cmd+Enter to send)"
+                ></textarea>
+                <button id="pagesage-chat-send" class="pagesage-chat-send-btn" disabled>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M2 7L14 1M14 1L10 15L7 8L2 7M14 1L2 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -1262,12 +1340,14 @@ function setupOverlayHandlers() {
   const answerEl = overlayElement.querySelector("#pagesage-answer");
   const outputSection = overlayElement.querySelector("#pagesage-output-section");
   const resizeHandle = overlayElement.querySelector("#pagesage-resize-handle");
-  const chatToggleBtn = overlayElement.querySelector("#pagesage-chat-toggle");
-  const chatSection = overlayElement.querySelector("#pagesage-chat-section");
+  const tabsSection = overlayElement.querySelector("#pagesage-tabs-section");
+  const tabSummary = overlayElement.querySelector("#pagesage-tab-summary");
+  const tabInteractive = overlayElement.querySelector("#pagesage-tab-interactive");
+  const tabContentSummary = overlayElement.querySelector("#pagesage-tab-content-summary");
+  const tabContentInteractive = overlayElement.querySelector("#pagesage-tab-content-interactive");
   const chatMessagesEl = overlayElement.querySelector("#pagesage-chat-messages");
   const chatInputEl = overlayElement.querySelector("#pagesage-chat-input");
   const chatSendBtn = overlayElement.querySelector("#pagesage-chat-send");
-  const chatCloseBtn = overlayElement.querySelector("#pagesage-chat-close");
   const chatClearBtn = overlayElement.querySelector("#pagesage-chat-clear");
   const presetRow = overlayElement.querySelector("#pagesage-preset-row");
   
@@ -1289,7 +1369,7 @@ function setupOverlayHandlers() {
   async function loadChatHistory() {
     try {
       // Ensure elements are available
-      if (!chatMessagesEl || !chatToggleBtn || !chatSection) {
+      if (!chatMessagesEl || !tabContentInteractive) {
         console.warn("Chat elements not ready, retrying...");
         setTimeout(loadChatHistory, 100);
         return;
@@ -1315,9 +1395,8 @@ function setupOverlayHandlers() {
           addChatMessage(displayRole, msg.content);
         }
         
-        // Show chat toggle button and open chat section if there's history
-        chatToggleBtn.style.display = "inline-block";
-        chatSection.style.display = "flex";
+        // Switch to interactive tab if there's history (to show chat)
+        switchToTab("interactive");
         
         // Also show the answer section with the last assistant message if available
         const lastAssistantMsg = conversationHistory.filter(m => m.role === "assistant").pop();
@@ -1768,8 +1847,8 @@ function setupOverlayHandlers() {
         // Save chat history
         await saveChatHistory();
         
-        // Show chat toggle button
-        chatToggleBtn.style.display = "inline-block";
+        // Switch to interactive tab to show the conversation
+        switchToTab("interactive");
         
         setOverlayStatus("Done.", "success");
       }
@@ -1915,18 +1994,27 @@ function setupOverlayHandlers() {
     chatInputEl.style.height = `${Math.min(chatInputEl.scrollHeight, 120)}px`;
   }
 
-  // Chat toggle button
-  chatToggleBtn.addEventListener("click", () => {
-    chatSection.style.display = chatSection.style.display === "none" ? "flex" : "none";
-    if (chatSection.style.display !== "none") {
-      chatInputEl.focus();
+  // Tab switching function
+  function switchToTab(tabName) {
+    // Remove active class from all tabs and content
+    tabSummary.classList.remove("pagesage-tab-active");
+    tabInteractive.classList.remove("pagesage-tab-active");
+    tabContentSummary.classList.remove("pagesage-tab-content-active");
+    tabContentInteractive.classList.remove("pagesage-tab-content-active");
+    
+    // Add active class to selected tab and content
+    if (tabName === "summary") {
+      tabSummary.classList.add("pagesage-tab-active");
+      tabContentSummary.classList.add("pagesage-tab-content-active");
+    } else if (tabName === "interactive") {
+      tabInteractive.classList.add("pagesage-tab-active");
+      tabContentInteractive.classList.add("pagesage-tab-content-active");
     }
-  });
+  }
 
-  // Chat close button
-  chatCloseBtn.addEventListener("click", () => {
-    chatSection.style.display = "none";
-  });
+  // Tab click handlers
+  tabSummary.addEventListener("click", () => switchToTab("summary"));
+  tabInteractive.addEventListener("click", () => switchToTab("interactive"));
 
   // Chat clear history button
   chatClearBtn.addEventListener("click", async () => {
@@ -1954,6 +2042,168 @@ function setupOverlayHandlers() {
 
   // Chat send button
   chatSendBtn.addEventListener("click", sendChatMessage);
+
+  // Auto-summary section handlers
+  const summaryTextEl = overlayElement.querySelector("#pagesage-summary-text");
+  const summarySaveBtn = overlayElement.querySelector("#pagesage-summary-save");
+  const summaryRegenerateBtn = overlayElement.querySelector("#pagesage-summary-regenerate");
+  
+  let autoSummaryGenerated = false;
+  let currentSummary = "";
+
+  // Generate auto-summary
+  async function generateAutoSummary() {
+    if (autoSummaryGenerated) return; // Don't regenerate if already generated
+    
+    try {
+      summaryTextEl.disabled = true;
+      summaryTextEl.value = "Generating summary...";
+      summarySaveBtn.disabled = true;
+      
+      const pageContent = extractMainContent();
+      if (!pageContent || pageContent.length < 50) {
+        summaryTextEl.value = "Not enough content on this page to generate a summary.";
+        summaryTextEl.disabled = false;
+        return;
+      }
+
+      const response = await chrome.runtime.sendMessage({
+        type: "PAGE_SAGE_CALL_LLM",
+        payload: { 
+          pageContent, 
+          userInstruction: "Analyze this page and provide a structured summary with the following information:\n\n1. Page Type: Identify what type of page this is (e.g., product page, feature documentation, capability overview, article, tutorial, etc.)\n\n2. Main Subject: Provide a brief introduction about the page's main subject or topic (2-3 sentences)\n\n3. Key Points: List 3-5 key points or takeaways from the page\n\nFormat your response clearly with these sections labeled."
+        }
+      });
+
+      if (response?.ok && response.answer) {
+        currentSummary = response.answer;
+        summaryTextEl.value = currentSummary;
+        summaryTextEl.disabled = false;
+        summarySaveBtn.disabled = false;
+        autoSummaryGenerated = true;
+        
+        // Switch to summary tab to show the generated summary
+        switchToTab("summary");
+        
+        // Auto-expand overlay if minimized to show the summary
+        if (isMinimized && overlayElement) {
+          isMinimized = false;
+          overlayElement.classList.remove("minimized");
+          const toggleBtn = overlayElement.querySelector("#pagesage-toggle");
+          if (toggleBtn) {
+            toggleBtn.textContent = "−";
+          }
+        }
+      } else {
+        summaryTextEl.value = `Failed to generate summary: ${response?.error || "Unknown error"}`;
+        summaryTextEl.disabled = false;
+      }
+    } catch (err) {
+      console.error("Auto-summary generation error:", err);
+      summaryTextEl.value = `Error: ${err?.message || String(err)}`;
+      summaryTextEl.disabled = false;
+    }
+  }
+
+  // Save summary to history
+  async function saveSummaryToHistory() {
+    const summary = (summaryTextEl.value || "").trim();
+    if (!summary) {
+      setOverlayStatus("Summary is empty.", "error");
+      return;
+    }
+
+    try {
+      summarySaveBtn.disabled = true;
+      summarySaveBtn.textContent = "Saving...";
+      
+      // Create a conversation history entry
+      const summaryConversationHistory = [
+        { role: "user", content: "Analyze this page and provide a structured summary with the following information:\n\n1. Page Type: Identify what type of page this is (e.g., product page, feature documentation, capability overview, article, tutorial, etc.)\n\n2. Main Subject: Provide a brief introduction about the page's main subject or topic (2-3 sentences)\n\n3. Key Points: List 3-5 key points or takeaways from the page\n\nFormat your response clearly with these sections labeled." },
+        { role: "assistant", content: summary }
+      ];
+
+      // Generate tags for the summary
+      const tagResponse = await chrome.runtime.sendMessage({
+        type: "PAGE_SAGE_GENERATE_TAGS",
+        payload: { url: currentUrl, conversationHistory: summaryConversationHistory }
+      });
+
+      if (tagResponse?.ok && tagResponse.tags) {
+        // Update tags in metadata
+        await chrome.runtime.sendMessage({
+          type: "PAGE_SAGE_UPDATE_TAGS",
+          payload: { url: currentUrl, tags: { ai: tagResponse.tags, manual: [] } }
+        });
+      }
+
+      // Save the conversation history
+      const saveResponse = await chrome.runtime.sendMessage({
+        type: "PAGE_SAGE_SAVE_CHAT_HISTORY",
+        payload: { url: currentUrl, conversationHistory: summaryConversationHistory }
+      });
+
+      if (saveResponse?.ok) {
+        // Update local conversation history to include the summary
+        conversationHistory = summaryConversationHistory;
+        
+        setOverlayStatus("Summary saved to history!", "success");
+        // Switch to interactive tab to show the saved conversation
+        setTimeout(() => {
+          switchToTab("interactive");
+        }, 1000);
+      } else {
+        throw new Error(saveResponse?.error || "Failed to save summary");
+      }
+    } catch (err) {
+      console.error("Save summary error:", err);
+      setOverlayStatus(`Failed to save: ${err?.message || String(err)}`, "error");
+    } finally {
+      summarySaveBtn.disabled = false;
+      summarySaveBtn.textContent = "Save to History";
+    }
+  }
+
+  // Event handlers for auto-summary
+  if (summarySaveBtn) {
+    summarySaveBtn.addEventListener("click", saveSummaryToHistory);
+  }
+
+  if (summaryRegenerateBtn) {
+    summaryRegenerateBtn.addEventListener("click", async () => {
+      autoSummaryGenerated = false;
+      await generateAutoSummary();
+    });
+  }
+
+  // Enable save button when summary text changes
+  if (summaryTextEl) {
+    summaryTextEl.addEventListener("input", () => {
+      const hasContent = (summaryTextEl.value || "").trim().length > 0;
+      if (summarySaveBtn) {
+        summarySaveBtn.disabled = !hasContent;
+      }
+    });
+  }
+
+  // Generate auto-summary after a short delay when overlay is injected
+  // Skip if there's already chat history for this page
+  setTimeout(async () => {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: "PAGE_SAGE_GET_CHAT_HISTORY",
+        payload: { url: currentUrl }
+      });
+      const existingHistory = response?.ok ? response.history : null;
+      if (!existingHistory || existingHistory.length === 0) {
+        generateAutoSummary();
+      }
+    } catch (err) {
+      console.error("Error checking chat history:", err);
+      // Generate anyway if check fails
+      generateAutoSummary();
+    }
+  }, 1000);
 
   // Resize handle for answer container
   let isResizing = false;
