@@ -14,6 +14,7 @@ const historyModal = document.getElementById("historyModal");
 const closeModalBtn = document.getElementById("closeModal");
 const modalTitle = document.getElementById("modalTitle");
 const modalUrl = document.getElementById("modalUrl");
+const modalSummary = document.getElementById("modalSummary");
 const modalTags = document.getElementById("modalTags");
 const modalMessages = document.getElementById("modalMessages");
 const openUrlBtn = document.getElementById("openUrlBtn");
@@ -139,6 +140,7 @@ function filterHistories() {
       const searchableText = [
         history.url,
         history.domain,
+        history.summary || "",
         ...history.conversationHistory.map(msg => msg.content)
       ].join(" ").toLowerCase();
       
@@ -216,6 +218,20 @@ async function viewHistory(url) {
   currentModalUrl = url;
   modalTitle.textContent = `Conversation - ${history.domain}`;
   modalUrl.innerHTML = `<a href="${escapeHtml(url)}" target="_blank">${escapeHtml(url)}</a>`;
+  
+  // Display summary if available
+  if (history.summary && history.summary.trim()) {
+    modalSummary.innerHTML = `
+      <div class="ps-modal-summary-content">
+        <div class="ps-modal-summary-label">Summary</div>
+        <div class="ps-modal-summary-text">${escapeHtml(history.summary).replace(/\n/g, '<br>')}</div>
+      </div>
+    `;
+    modalSummary.style.display = "block";
+  } else {
+    modalSummary.innerHTML = "";
+    modalSummary.style.display = "none";
+  }
   
   // Display tags
   const allTags = [...(history.tags.ai || []), ...(history.tags.manual || [])];

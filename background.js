@@ -262,7 +262,8 @@ async function getHistoryMetadata(url) {
         domain: metadata.domain || extractDomain(url),
         lastModified: metadata.lastModified || Date.now(),
         messageCount: metadata.messageCount || 0,
-        tags: metadata.tags || { ai: [], manual: [] }
+        tags: metadata.tags || { ai: [], manual: [] },
+        summary: metadata.summary || ""
       });
     });
   });
@@ -1088,7 +1089,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         const history = await getChatHistory(url);
-        sendResponse({ ok: true, history });
+        const metadata = await getHistoryMetadata(url);
+        sendResponse({ ok: true, history, summary: metadata.summary || "" });
       } catch (err) {
         console.error("Get chat history error:", err);
         sendResponse({ ok: false, error: err?.message || String(err) });
@@ -1109,6 +1111,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: true });
       } catch (err) {
         console.error("Save chat history error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_SAVE_SUMMARY") {
+    (async () => {
+      try {
+        const { url, summary } = message.payload || {};
+        if (!url) {
+          sendResponse({ ok: false, error: "Missing URL." });
+          return;
+        }
+        const normalizedUrl = normalizeUrl(url);
+        await updateHistoryMetadata(normalizedUrl, {
+          summary: summary || "",
+          domain: extractDomain(normalizedUrl),
+          lastModified: Date.now()
+        });
+        sendResponse({ ok: true });
+      } catch (err) {
+        console.error("Save summary error:", err);
         sendResponse({ ok: false, error: err?.message || String(err) });
       }
     })();
@@ -1140,7 +1165,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const histories = result[STORAGE_KEYS.CHAT_HISTORIES] || {};
           const allMetadata = result[STORAGE_KEYS.HISTORY_TAGS] || {};
           
-          const historyList = Object.entries(histories).map(([url, conversationHistory]) => {
+          // Get all URLs from both chat histories and metadata (to include summaries without chat)
+          const allUrls = new Set([
+            ...Object.keys(histories),
+            ...Object.keys(allMetadata)
+          ]);
+          
+          const historyList = Array.from(allUrls).map((url) => {
+            const conversationHistory = histories[url] || [];
             const metadata = allMetadata[url] || {};
             return {
               url,
@@ -1148,7 +1180,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               domain: metadata.domain || extractDomain(url),
               lastModified: metadata.lastModified || Date.now(),
               messageCount: conversationHistory.length,
-              tags: metadata.tags || { ai: [], manual: [] }
+              tags: metadata.tags || { ai: [], manual: [] },
+              summary: metadata.summary || ""
             };
           });
           

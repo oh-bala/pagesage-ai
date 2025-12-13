@@ -1394,6 +1394,14 @@ function setupOverlayHandlers() {
       
       console.log("Chat history response:", response);
       
+      // Load and display summary if available
+      if (response?.ok && response.summary && response.summary.trim()) {
+        summaryTextEl.textContent = response.summary;
+        autoSummaryGenerated = true;
+        updateTTSButtonVisibility();
+        console.log("Loaded summary from history");
+      }
+      
       if (response?.ok && response.history && response.history.length > 0) {
         conversationHistory = response.history;
         console.log("Loaded chat history with", conversationHistory.length, "messages");
@@ -1410,6 +1418,10 @@ function setupOverlayHandlers() {
         switchToTab("interactive");
       } else {
         console.log("No chat history found for this URL");
+        // If there's a summary but no chat history, switch to summary tab
+        if (response?.ok && response.summary && response.summary.trim()) {
+          switchToTab("summary");
+        }
       }
       
       // Generate presets after loading chat history (ensures DOM is ready)
@@ -2110,6 +2122,16 @@ Write the summary in plain text format, without markdown formatting or section h
         summaryTextEl.textContent = response.answer;
         autoSummaryGenerated = true;
         
+        // Save summary to history
+        try {
+          await chrome.runtime.sendMessage({
+            type: "PAGE_SAGE_SAVE_SUMMARY",
+            payload: { url: currentUrl, summary: response.answer }
+          });
+        } catch (err) {
+          console.error("Failed to save summary:", err);
+        }
+        
         // Update TTS button visibility
         updateTTSButtonVisibility();
         
@@ -2321,7 +2343,7 @@ Write the summary in plain text format, without markdown formatting or section h
   }
 
   // Generate auto-summary after a short delay when overlay is injected
-  // Skip if there's already chat history for this page
+  // Skip if there's already a summary or chat history for this page
   setTimeout(async () => {
     try {
       const response = await chrome.runtime.sendMessage({
@@ -2329,7 +2351,9 @@ Write the summary in plain text format, without markdown formatting or section h
         payload: { url: currentUrl }
       });
       const existingHistory = response?.ok ? response.history : null;
-      if (!existingHistory || existingHistory.length === 0) {
+      const existingSummary = response?.ok ? response.summary : null;
+      // Only generate if there's no summary and no chat history
+      if ((!existingHistory || existingHistory.length === 0) && (!existingSummary || !existingSummary.trim())) {
         generateAutoSummary();
       }
     } catch (err) {
