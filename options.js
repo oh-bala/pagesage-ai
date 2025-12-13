@@ -9,6 +9,7 @@ const excludeDomainsEl = document.getElementById("excludeDomains");
 const userPersonaEl = document.getElementById("userPersona");
 const presetProviderEl = document.getElementById("presetProvider");
 const panelPositionEl = document.getElementById("panelPosition");
+const quickSummaryPromptEl = document.getElementById("quickSummaryPrompt");
 
 const formEl = document.getElementById("providerForm");
 const idEl = document.getElementById("providerId");
@@ -28,6 +29,7 @@ let includeDomains = [];
 let excludeDomains = [];
 let userPersona = "";
 let panelPosition = "top-right";
+let quickSummaryPrompt = "";
 
 function setStatus(text, type = "info") {
   statusEl.textContent = text || "";
@@ -128,6 +130,7 @@ async function loadProviders() {
         excludeDomains = response.excludeDomains || [];
         userPersona = response.userPersona || "";
         panelPosition = response.panelPosition || "top-right";
+        quickSummaryPrompt = response.quickSummaryPrompt || "";
         
         if (preferredLanguageEl) {
           preferredLanguageEl.value = preferredLanguage;
@@ -143,6 +146,41 @@ async function loadProviders() {
         }
         if (panelPositionEl) {
           panelPositionEl.value = panelPosition;
+        }
+        if (quickSummaryPromptEl) {
+          // If no prompt is saved, use and save the default prompt
+          if (!quickSummaryPrompt) {
+            quickSummaryPrompt = `Analyze this webpage and provide a concise, valuable summary that helps the user quickly understand what this page is about.
+
+Requirements:
+1. Page Type Identification: First, identify what type of page this is (e.g., service description, product introduction, blog post, documentation, tutorial, company page, etc.)
+
+2. Core Information: Based on the page type, extract and present the most relevant information:
+   - If it's a service/product page: Identify what the service/product is in one clear sentence, outline the core values and benefits, and identify who the target audience is.
+   - If it's a blog/article: Summarize the main topic, key arguments or insights, and the main takeaways.
+   - If it's documentation: Explain what is being documented, the main concepts covered, and who would find it useful.
+   - For other page types: Adapt the summary to highlight what matters most for that type of content.
+
+3. Format: Write in clear, readable paragraphs. Be concise but informative. Focus on what the user needs to know to understand the page's purpose and value.
+
+Write the summary in plain text format, without markdown formatting or section headers.`;
+            // Save the default prompt
+            chrome.runtime.sendMessage({
+              type: "PAGE_SAGE_SAVE_PROVIDERS",
+              payload: { 
+                providers, 
+                activeId: activeProviderId,
+                presetProviderId: presetProviderId || null,
+                preferredLanguage,
+                includeDomains,
+                excludeDomains,
+                userPersona,
+                panelPosition,
+                quickSummaryPrompt
+              }
+            });
+          }
+          quickSummaryPromptEl.value = quickSummaryPrompt;
         }
         renderProvidersList();
         resolve();
@@ -160,6 +198,7 @@ async function saveProviders() {
   userPersona = userPersonaEl?.value.trim() || "";
   presetProviderId = presetProviderEl?.value || null;
   panelPosition = panelPositionEl?.value || "top-right";
+  quickSummaryPrompt = quickSummaryPromptEl?.value.trim() || "";
   
   return new Promise((resolve) => {
     chrome.runtime.sendMessage(
@@ -173,7 +212,8 @@ async function saveProviders() {
           includeDomains,
           excludeDomains,
           userPersona,
-          panelPosition
+          panelPosition,
+          quickSummaryPrompt
         }
       },
       (response) => {
@@ -333,6 +373,10 @@ userPersonaEl?.addEventListener("blur", () => {
 
 panelPositionEl?.addEventListener("change", () => {
   panelPosition = panelPositionEl.value || "top-right";
+  saveProviders();
+});
+
+quickSummaryPromptEl?.addEventListener("blur", () => {
   saveProviders();
 });
 

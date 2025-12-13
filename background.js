@@ -11,7 +11,8 @@ const STORAGE_KEYS = {
   CHAT_HISTORIES: "pagesage_chat_histories",
   HISTORY_TAGS: "pagesage_history_tags",
   USER_PERSONA: "pagesage_user_persona",
-  PANEL_POSITION: "pagesage_panel_position"
+  PANEL_POSITION: "pagesage_panel_position",
+  QUICK_SUMMARY_PROMPT: "pagesage_quick_summary_prompt"
 };
 
 /**
@@ -29,7 +30,8 @@ async function getProviders() {
         STORAGE_KEYS.INCLUDE_DOMAINS,
         STORAGE_KEYS.EXCLUDE_DOMAINS,
         STORAGE_KEYS.USER_PERSONA,
-        STORAGE_KEYS.PANEL_POSITION
+        STORAGE_KEYS.PANEL_POSITION,
+        STORAGE_KEYS.QUICK_SUMMARY_PROMPT
       ],
       (result) => {
         const providers = result[STORAGE_KEYS.PROVIDERS] || [];
@@ -41,7 +43,8 @@ async function getProviders() {
         const excludeDomains = result[STORAGE_KEYS.EXCLUDE_DOMAINS] || [];
         const userPersona = result[STORAGE_KEYS.USER_PERSONA] || "";
         const panelPosition = result[STORAGE_KEYS.PANEL_POSITION] || "top-right";
-        resolve({ providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition });
+        const quickSummaryPrompt = result[STORAGE_KEYS.QUICK_SUMMARY_PROMPT] || "";
+        resolve({ providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition, quickSummaryPrompt });
       }
     );
   });
@@ -128,6 +131,26 @@ async function getUserPersona() {
 async function saveUserPersona(persona) {
   return new Promise((resolve) => {
     chrome.storage.local.set({ [STORAGE_KEYS.USER_PERSONA]: persona || "" }, () => resolve());
+  });
+}
+
+/**
+ * Get Quick Summary prompt.
+ */
+async function getQuickSummaryPrompt() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get([STORAGE_KEYS.QUICK_SUMMARY_PROMPT], (result) => {
+      resolve(result[STORAGE_KEYS.QUICK_SUMMARY_PROMPT] || "");
+    });
+  });
+}
+
+/**
+ * Save Quick Summary prompt.
+ */
+async function saveQuickSummaryPrompt(prompt) {
+  return new Promise((resolve) => {
+    chrome.storage.local.set({ [STORAGE_KEYS.QUICK_SUMMARY_PROMPT]: prompt || "" }, () => resolve());
   });
 }
 
@@ -732,15 +755,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === "PAGE_SAGE_GET_PROVIDERS") {
     (async () => {
-      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition } = await getProviders();
-      sendResponse({ ok: true, providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition });
+      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition, quickSummaryPrompt } = await getProviders();
+      sendResponse({ ok: true, providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition, quickSummaryPrompt });
     })();
     return true;
   }
 
   if (message?.type === "PAGE_SAGE_SAVE_PROVIDERS") {
     (async () => {
-      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition } = message.payload || {};
+      const { providers, activeId, presetProviderId, preferredLanguage, includeDomains, excludeDomains, userPersona, panelPosition, quickSummaryPrompt } = message.payload || {};
       await saveProviders(
         providers || [],
         activeId || null,
@@ -754,6 +777,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (userPersona !== undefined) {
         await saveUserPersona(userPersona || "");
+      }
+      if (quickSummaryPrompt !== undefined) {
+        await saveQuickSummaryPrompt(quickSummaryPrompt || "");
       }
       sendResponse({ ok: true });
     })();
@@ -781,6 +807,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: true });
       } catch (err) {
         console.error("Save user persona error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_GET_QUICK_SUMMARY_PROMPT") {
+    (async () => {
+      try {
+        const prompt = await getQuickSummaryPrompt();
+        sendResponse({ ok: true, prompt });
+      } catch (err) {
+        console.error("Get Quick Summary prompt error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_SAVE_QUICK_SUMMARY_PROMPT") {
+    (async () => {
+      try {
+        const { prompt } = message.payload || {};
+        await saveQuickSummaryPrompt(prompt || "");
+        sendResponse({ ok: true });
+      } catch (err) {
+        console.error("Save Quick Summary prompt error:", err);
         sendResponse({ ok: false, error: err?.message || String(err) });
       }
     })();
