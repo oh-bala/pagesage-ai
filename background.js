@@ -1177,6 +1177,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
 
+        // Get existing tags from all other histories for consistency
+        const allExistingTags = await new Promise((resolve) => {
+          const tagSet = new Set();
+          chrome.storage.local.get([STORAGE_KEYS.HISTORY_TAGS], (result) => {
+            const allMetadata = result[STORAGE_KEYS.HISTORY_TAGS] || {};
+            const normalizedUrl = normalizeUrl(url);
+            
+            for (const [historyUrl, metadata] of Object.entries(allMetadata)) {
+              // Skip current history
+              if (normalizeUrl(historyUrl) === normalizedUrl) continue;
+              
+              const tags = metadata.tags || { ai: [], manual: [] };
+              [...(tags.ai || []), ...(tags.manual || [])].forEach(tag => tagSet.add(tag));
+            }
+            resolve(tagSet);
+          });
+        });
+
         // Build conversation summary for tag generation
         const conversationText = conversationHistory
           .map(msg => `${msg.role === "user" ? "User" : "Assistant"}: ${msg.content}`)
@@ -1188,12 +1206,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           languageInstruction = " Always respond in Chinese (Simplified).";
         }
 
-        const prompt = `Analyze the following conversation and generate 3-5 relevant tags/keywords that describe the main topics, themes, or purposes of this conversation. Tags should be concise (1-3 words each), lowercase, and separated by commas.
+        // Build context about existing tags
+        const existingTagsList = Array.from(allExistingTags).slice(0, 50); // Limit to avoid token overflow
+        const existingTagsContext = existingTagsList.length > 0
+          ? `\n\nExisting tags used in other conversations (for consistency): ${existingTagsList.join(", ")}\n\nIMPORTANT: If this conversation is related to topics covered by existing tags, use those same tags to maintain consistency. For example, if a conversation is about "VLA algorithm used in Humanoid robotics" and there's an existing "embodied-ai" tag, use "embodied-ai" along with "humanoid" to group related information.`
+          : "";
+
+        const prompt = `You are analyzing a conversation to generate consistent, organized tags. Your goal is to organize similar information and create tags that group related topics together.
+
+IMPORTANT RULES:
+1. Organize similar information: If this conversation is about "VLA algorithm used in Humanoid robotics" and there's an existing "embodied-ai" tag from another conversation, use BOTH "embodied-ai" and "humanoid" tags (since VLA is related to embodied AI).
+2. Use consistent tag naming: Use lowercase, hyphenated tags (e.g., "embodied-ai", "machine-learning", "web-development").
+3. Generate 3-5 relevant tags that capture the main topics, themes, or purposes.
+4. Tags should be concise (1-3 words each).
+5. Consider relationships with other conversations - reuse existing tags when topics are related.
+6. Preserve important distinctions - don't over-generalize, but do group related concepts.
 
 Conversation:
-${conversationText.substring(0, 3000)}${languageInstruction}
+${conversationText.substring(0, 3000)}${existingTagsContext}${languageInstruction}
 
-Return ONLY a comma-separated list of tags, no explanation, no markdown. Example: "javascript, api documentation, troubleshooting"`;
+Return ONLY a comma-separated list of tags, no explanation, no markdown. Example: "embodied-ai, humanoid, robotics, vla-algorithm"`;
 
         if (provider.type === "openai-compatible") {
           const url_endpoint = buildOpenAICompatibleUrl(provider);
@@ -1210,7 +1242,7 @@ Return ONLY a comma-separated list of tags, no explanation, no markdown. Example
             messages: [
               {
                 role: "system",
-                content: "You are a helpful assistant that generates concise tags for conversations. Always return only a comma-separated list of tags."
+                content: "You are a helpful assistant that generates consistent, organized tags for conversations. Always return only a comma-separated list of tags. Use existing tags when topics are related to maintain consistency across conversations."
               },
               {
                 role: "user",
