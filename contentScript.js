@@ -954,8 +954,22 @@ function injectOverlayCSS() {
     .pagesage-summary-header {
       display: flex;
       justify-content: flex-end;
+      gap: 8px;
       margin-bottom: 8px;
       flex-shrink: 0;
+    }
+    #pagesage-summary-tts {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    #pagesage-summary-tts:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    #pagesage-summary-tts.playing {
+      color: #4f46e5;
+      font-weight: 500;
     }
     .pagesage-summary-content {
       display: flex;
@@ -1199,6 +1213,7 @@ async function injectOverlay() {
           
           <div class="pagesage-tab-content" id="pagesage-tab-content-summary">
             <div class="pagesage-summary-header">
+              <button id="pagesage-summary-tts" class="pagesage-btn-link small" title="Read summary aloud" style="display: none;">🔊 Read</button>
               <button id="pagesage-summary-regenerate" class="pagesage-btn-link small" title="Regenerate summary">🔄 Regenerate</button>
             </div>
             <div class="pagesage-summary-content">
@@ -1824,6 +1839,8 @@ function setupOverlayHandlers() {
   
   // Close overlay
   closeBtn.addEventListener("click", () => {
+    // Stop any playing audio
+    stopCurrentAudio();
     if (overlayElement) {
       overlayElement.remove();
       overlayInjected = false;
@@ -2031,8 +2048,11 @@ function setupOverlayHandlers() {
   // Auto-summary section handlers
   const summaryTextEl = overlayElement.querySelector("#pagesage-summary-text");
   const summaryRegenerateBtn = overlayElement.querySelector("#pagesage-summary-regenerate");
+  const summaryTTSBtn = overlayElement.querySelector("#pagesage-summary-tts");
   
   let autoSummaryGenerated = false;
+  let currentAudio = null;
+  let isTTSPlaying = false;
 
   // Generate auto-summary
   async function generateAutoSummary() {
@@ -2090,6 +2110,9 @@ Write the summary in plain text format, without markdown formatting or section h
         summaryTextEl.textContent = response.answer;
         autoSummaryGenerated = true;
         
+        // Update TTS button visibility
+        updateTTSButtonVisibility();
+        
         // Switch to summary tab to show the generated summary
         switchToTab("summary");
         
@@ -2107,10 +2130,12 @@ Write the summary in plain text format, without markdown formatting or section h
         setTimeout(adjustSummaryTextareaHeight, 100);
       } else {
         summaryTextEl.textContent = `Failed to generate summary: ${response?.error || "Unknown error"}`;
+        updateTTSButtonVisibility();
       }
     } catch (err) {
       console.error("Auto-summary generation error:", err);
       summaryTextEl.textContent = `Error: ${err?.message || String(err)}`;
+      updateTTSButtonVisibility();
     }
   }
 
@@ -2155,16 +2180,145 @@ Write the summary in plain text format, without markdown formatting or section h
     resizeObserver.observe(overlayElement);
   }
 
+  // TTS playback functions
+  function updateTTSButtonVisibility() {
+    if (!summaryTTSBtn || !summaryTextEl) return;
+    const summaryText = summaryTextEl.textContent.trim();
+    const isEmpty = !summaryText || 
+                    summaryText === "Generating summary..." ||
+                    summaryText.startsWith("Failed to generate summary:") ||
+                    summaryText.startsWith("Error:") ||
+                    summaryText === "Not enough content on this page to generate a summary.";
+    
+    if (isEmpty) {
+      summaryTTSBtn.style.display = "none";
+    } else {
+      summaryTTSBtn.style.display = "inline-flex";
+    }
+  }
+
+  function updateTTSButtonState(playing, loading = false) {
+    if (!summaryTTSBtn) return;
+    isTTSPlaying = playing;
+    if (loading) {
+      summaryTTSBtn.disabled = true;
+      summaryTTSBtn.textContent = "⏳ Loading...";
+    } else if (playing) {
+      summaryTTSBtn.disabled = false;
+      summaryTTSBtn.textContent = "⏸️ Pause";
+      summaryTTSBtn.classList.add("playing");
+    } else {
+      summaryTTSBtn.disabled = false;
+      summaryTTSBtn.textContent = "🔊 Read";
+      summaryTTSBtn.classList.remove("playing");
+    }
+  }
+
+  function stopCurrentAudio() {
+    if (currentAudio) {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+      currentAudio = null;
+    }
+    updateTTSButtonState(false);
+  }
+
+  async function playTTS() {
+    if (!summaryTextEl) return;
+    
+    const summaryText = summaryTextEl.textContent.trim();
+    if (!summaryText || 
+        summaryText === "Generating summary..." ||
+        summaryText.startsWith("Failed to generate summary:") ||
+        summaryText.startsWith("Error:") ||
+        summaryText === "Not enough content on this page to generate a summary.") {
+      return;
+    }
+
+    // Stop any currently playing audio
+    stopCurrentAudio();
+
+    try {
+      updateTTSButtonState(false, true);
+
+      const response = await chrome.runtime.sendMessage({
+        type: "PAGE_SAGE_CALL_TTS",
+        payload: { text: summaryText }
+      });
+
+      if (!response?.ok) {
+        throw new Error(response?.error || "TTS request failed");
+      }
+
+      if (!response.audioDataUrl) {
+        throw new Error("No audio data received");
+      }
+
+      // Create and play audio
+      currentAudio = new Audio(response.audioDataUrl);
+      
+      currentAudio.addEventListener("play", () => {
+        updateTTSButtonState(true);
+      });
+
+      currentAudio.addEventListener("pause", () => {
+        updateTTSButtonState(false);
+      });
+
+      currentAudio.addEventListener("ended", () => {
+        stopCurrentAudio();
+      });
+
+      currentAudio.addEventListener("error", (e) => {
+        console.error("Audio playback error:", e);
+        stopCurrentAudio();
+        setOverlayStatus("Audio playback failed.", "error");
+      });
+
+      await currentAudio.play();
+    } catch (err) {
+      console.error("TTS error:", err);
+      updateTTSButtonState(false);
+      setOverlayStatus(`TTS error: ${err?.message || String(err)}`, "error");
+    }
+  }
+
   // Event handlers for auto-summary
   if (summaryRegenerateBtn) {
     summaryRegenerateBtn.addEventListener("click", async () => {
       autoSummaryGenerated = false;
+      stopCurrentAudio(); // Stop TTS if playing
       await generateAutoSummary();
+    });
+  }
+
+  // TTS button handler
+  if (summaryTTSBtn) {
+    summaryTTSBtn.addEventListener("click", async () => {
+      if (isTTSPlaying && currentAudio) {
+        // Pause if playing
+        currentAudio.pause();
+        updateTTSButtonState(false);
+      } else {
+        // Play TTS
+        await playTTS();
+      }
     });
   }
   
   // Initial adjustment
   setTimeout(adjustSummaryTextareaHeight, 100);
+  
+  // Initial TTS button visibility check
+  setTimeout(updateTTSButtonVisibility, 100);
+  
+  // Watch for summary text changes to update TTS button visibility
+  if (summaryTextEl) {
+    const observer = new MutationObserver(() => {
+      updateTTSButtonVisibility();
+    });
+    observer.observe(summaryTextEl, { childList: true, characterData: true, subtree: true });
+  }
 
   // Generate auto-summary after a short delay when overlay is injected
   // Skip if there's already chat history for this page

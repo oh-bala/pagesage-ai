@@ -185,6 +185,131 @@
 
       <section class="ps-card ps-collapsible">
         <div class="ps-section-header">
+          <h2 class="ps-section-title">Text-to-Voice</h2>
+          <button class="ps-toggle-button" aria-label="Toggle section">
+            <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ps-section-content">
+        <p class="ps-help">
+          Configure text-to-voice providers for reading summaries aloud. Credentials are stored in the
+          extension&apos;s private storage and never exposed to web pages.
+        </p>
+        <label class="ps-label">
+          Select provider to edit
+          <select id="ttsProvidersList" class="ps-input">
+            <option value="">-- Select a provider --</option>
+          </select>
+        </label>
+        <button id="addTTSProvider" class="ps-secondary-button" style="margin-bottom: 8px;">
+          Add new TTS provider
+        </button>
+        <form id="ttsProviderForm" class="ps-form">
+          <input type="hidden" id="ttsProviderId" />
+
+          <label class="ps-label">
+            Display name
+            <input id="ttsProviderName" class="ps-input" placeholder="e.g. ElevenLabs Voice" />
+          </label>
+
+          <label class="ps-label">
+            Type
+            <select id="ttsProviderType" class="ps-input">
+              <option value="elevenlabs">ElevenLabs</option>
+            </select>
+          </label>
+
+          <label class="ps-label">
+            API base URL (optional for ElevenLabs)
+            <input
+              id="ttsProviderBaseUrl"
+              class="ps-input"
+              placeholder="https://api.elevenlabs.io/v1"
+            />
+          </label>
+
+          <label class="ps-label">
+            API key
+            <input
+              id="ttsProviderApiKey"
+              class="ps-input"
+              type="password"
+              autocomplete="off"
+              placeholder="Your secret API key"
+            />
+          </label>
+
+          <label class="ps-label">
+            Voice ID
+            <input
+              id="ttsProviderVoiceId"
+              class="ps-input"
+              placeholder="e.g. 21m00Tcm4TlvDq8ikWAM"
+            />
+            <small style="color: #6b7280; display: block; margin-top: 4px;">
+              ElevenLabs voice ID. Find available voices in your ElevenLabs dashboard.
+            </small>
+          </label>
+
+          <label class="ps-label">
+            Model (optional)
+            <input
+              id="ttsProviderModel"
+              class="ps-input"
+              placeholder="e.g. eleven_multilingual_v2"
+            />
+            <small style="color: #6b7280; display: block; margin-top: 4px;">
+              Default: eleven_multilingual_v2
+            </small>
+          </label>
+
+          <label class="ps-label">
+            Speed (optional, 0.25-4.0)
+            <input
+              id="ttsProviderSpeed"
+              class="ps-input"
+              type="number"
+              step="0.1"
+              min="0.25"
+              max="4.0"
+              placeholder="1.0"
+            />
+          </label>
+
+          <label class="ps-label">
+            Stability (optional, 0.0-1.0)
+            <input
+              id="ttsProviderStability"
+              class="ps-input"
+              type="number"
+              step="0.1"
+              min="0.0"
+              max="1.0"
+              placeholder="0.5"
+            />
+          </label>
+
+          <label class="ps-label">
+            Set as default
+            <input id="ttsProviderActive" type="checkbox" />
+          </label>
+
+          <div class="ps-form-actions">
+            <button type="submit" class="ps-primary-button">
+              Save TTS provider
+            </button>
+            <button type="button" id="deleteTTSProvider" class="ps-danger-button" disabled>
+              Delete TTS provider
+            </button>
+          </div>
+        </form>
+        </div>
+      </section>
+
+      <section class="ps-card ps-collapsible">
+        <div class="ps-section-header">
           <h2 class="ps-section-title">Providers</h2>
           <button class="ps-toggle-button" aria-label="Toggle section">
             <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
