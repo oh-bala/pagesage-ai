@@ -1352,6 +1352,256 @@ Return ONLY a comma-separated list of tags, no explanation, no markdown. Example
     return true;
   }
 
+  if (message?.type === "PAGE_SAGE_REGENERATE_ALL_TAGS") {
+    (async () => {
+      try {
+        const { histories } = message.payload || {};
+        if (!histories || !Array.isArray(histories) || histories.length === 0) {
+          sendResponse({ ok: false, error: "No histories provided." });
+          return;
+        }
+
+        const provider = await getActiveProvider();
+        if (!provider) {
+          sendResponse({ ok: false, error: "No provider configured." });
+          return;
+        }
+
+        // Estimate token count (rough approximation: 1 token ≈ 4 characters)
+        // Conservative context limit: ~8000 tokens for input, ~2000 tokens for output
+        // Reserve ~2000 tokens for prompt/system message
+        const MAX_CONTEXT_TOKENS = 6000; // Safe limit for input
+        const MAX_RESPONSE_TOKENS = 2000; // Limit for response
+        const PROMPT_OVERHEAD = 500; // Estimated tokens for prompt
+
+        // Chunk histories based on estimated token count
+        const chunks = [];
+        let currentChunk = [];
+        let currentChunkTokens = PROMPT_OVERHEAD;
+
+        for (const history of histories) {
+          const conversationText = history.conversationHistory
+            .map(msg => `${msg.role === "user" ? "User" : "Assistant"}: ${msg.content}`)
+            .join("\n\n");
+          
+          // Estimate tokens for this history (rough: 4 chars per token)
+          const estimatedTokens = Math.ceil(conversationText.length / 4) + 100; // +100 for URL and metadata
+          
+          // If adding this history would exceed the limit, start a new chunk
+          if (currentChunkTokens + estimatedTokens > MAX_CONTEXT_TOKENS && currentChunk.length > 0) {
+            chunks.push([...currentChunk]);
+            currentChunk = [];
+            currentChunkTokens = PROMPT_OVERHEAD;
+          }
+          
+          currentChunk.push(history);
+          currentChunkTokens += estimatedTokens;
+        }
+        
+        // Add the last chunk if it has items
+        if (currentChunk.length > 0) {
+          chunks.push(currentChunk);
+        }
+
+        const preferredLanguage = await getPreferredLanguage();
+        let languageInstruction = "";
+        if (preferredLanguage === "zh-CN") {
+          languageInstruction = " Always respond in Chinese (Simplified).";
+        }
+
+        // Process each chunk
+        const tagResults = new Map(); // url -> tags array
+        const chunkErrors = [];
+        
+        for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+          const chunk = chunks[chunkIndex];
+          
+          try {
+            // Build prompt for this chunk - create index to URL mapping
+            const indexToUrl = [];
+            const historiesData = chunk.map((h, idx) => {
+              indexToUrl[idx] = h.url; // Map index to URL
+              const conversationText = h.conversationHistory
+                .map(msg => `${msg.role === "user" ? "User" : "Assistant"}: ${msg.content}`)
+                .join("\n\n");
+              return `History ${idx + 1}:
+URL: ${h.url}
+Conversation:
+${conversationText}
+Current tags: ${[...(h.tags?.ai || []), ...(h.tags?.manual || [])].join(", ") || "none"}`;
+            }).join("\n\n---\n\n");
+
+          const prompt = `You are analyzing multiple conversation histories to generate consistent, organized tags. Your goal is to organize similar information and create tags that group related topics together.
+
+IMPORTANT RULES:
+1. Organize similar information: If one conversation is about "Embodied AI" and gets tag "embodied-ai", then another conversation about "VLA algorithm used in Humanoid robotics" should get BOTH "embodied-ai" and "humanoid" tags (since VLA is related to embodied AI).
+2. Use consistent tag naming: Use lowercase, hyphenated tags (e.g., "embodied-ai", "machine-learning", "web-development").
+3. Generate 3-5 relevant tags per conversation that capture the main topics, themes, or purposes.
+4. Tags should be concise (1-3 words each).
+5. Consider relationships between conversations - use the same tag for related topics across different conversations.
+6. Preserve important distinctions - don't over-generalize, but do group related concepts.
+
+${historiesData}${languageInstruction}
+
+For each history, generate tags that:
+- Accurately describe the main topics
+- Group related concepts together (e.g., if multiple conversations discuss AI topics, use consistent AI-related tags)
+- Are specific enough to be useful but general enough to group similar content
+
+Return ONLY a JSON object. You can use either:
+1. Array format: [["tag1", "tag2"], ["tag3", "tag4"], ...] where each array corresponds to History 1, History 2, etc.
+2. Object format with numeric keys: {"1": ["tag1", "tag2"], "2": ["tag3", "tag4"], ...}
+3. Object format with URL keys: {"https://example.com/page1": ["tag1", "tag2"], ...}
+
+IMPORTANT: If using URL keys, use the EXACT URL string provided in each history entry.
+
+JSON:`;
+
+          // Call LLM for this chunk
+          if (provider.type === "openai-compatible") {
+            const url_endpoint = buildOpenAICompatibleUrl(provider);
+            const headers = {
+              "Content-Type": "application/json"
+            };
+
+            if (provider.apiKey) {
+              headers["Authorization"] = `Bearer ${provider.apiKey}`;
+            }
+
+            const body = {
+              model: provider.model || "gpt-4.1-mini",
+              messages: [
+                {
+                  role: "system",
+                  content: "You are a helpful assistant that generates consistent, organized tags for conversation histories. Always return valid JSON only."
+                },
+                {
+                  role: "user",
+                  content: prompt
+                }
+              ],
+              temperature: 0.7,
+              max_tokens: MAX_RESPONSE_TOKENS
+            };
+
+            const response = await fetch(url_endpoint, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(body)
+            });
+
+            if (!response.ok) {
+              const text = await response.text();
+              throw new Error(`Tag regeneration failed for chunk ${chunkIndex + 1} (${response.status}): ${text}`);
+            }
+
+            const data = await response.json();
+            const choice = data.choices && data.choices[0];
+            const tagsText = extractContentFromChoice(choice);
+            
+            if (!tagsText) {
+              throw new Error(`Unexpected LLM response format for chunk ${chunkIndex + 1}.`);
+            }
+
+            // Parse JSON response
+            let tagsJson;
+            try {
+              // Remove markdown code blocks if present
+              const cleanedText = tagsText.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+              tagsJson = JSON.parse(cleanedText);
+            } catch (e) {
+              // Try to extract JSON from text
+              const jsonMatch = tagsText.match(/\{[\s\S]*\}/);
+              if (jsonMatch) {
+                tagsJson = JSON.parse(jsonMatch[0]);
+              } else {
+                throw new Error(`Could not parse tags JSON from chunk ${chunkIndex + 1}.`);
+              }
+            }
+
+            // Store results - handle different response formats
+            if (Array.isArray(tagsJson)) {
+              // Array format: [["tag1", "tag2"], ["tag3", "tag4"], ...]
+              tagsJson.forEach((tags, idx) => {
+                if (Array.isArray(tags) && indexToUrl[idx]) {
+                  const normalizedTags = tags
+                    .map(tag => String(tag).trim().toLowerCase())
+                    .filter(tag => tag.length > 0)
+                    .slice(0, 5);
+                  tagResults.set(indexToUrl[idx], normalizedTags);
+                }
+              });
+            } else if (typeof tagsJson === 'object') {
+              // Object format - try numeric keys first, then URL keys
+              for (const [key, tags] of Object.entries(tagsJson)) {
+                if (Array.isArray(tags)) {
+                  const normalizedTags = tags
+                    .map(tag => String(tag).trim().toLowerCase())
+                    .filter(tag => tag.length > 0)
+                    .slice(0, 5);
+                  
+                  // Try numeric key (1-based index)
+                  const numKey = parseInt(key);
+                  if (!isNaN(numKey) && numKey >= 1 && numKey <= indexToUrl.length) {
+                    tagResults.set(indexToUrl[numKey - 1], normalizedTags);
+                  } else {
+                    // Try URL key - match against chunk URLs
+                    for (const history of chunk) {
+                      if (key === history.url || key.trim() === history.url.trim()) {
+                        tagResults.set(history.url, normalizedTags);
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          } else {
+            throw new Error(`Unsupported provider type: ${provider.type}`);
+          }
+          } catch (chunkError) {
+            console.error(`Error processing chunk ${chunkIndex + 1}:`, chunkError);
+            chunkErrors.push({
+              chunkIndex: chunkIndex + 1,
+              error: chunkError.message || String(chunkError),
+              historyCount: chunk.length
+            });
+            // Continue with next chunk
+          }
+        }
+        
+        if (chunkErrors.length > 0 && tagResults.size === 0) {
+          // If all chunks failed, throw error
+          throw new Error(`Failed to process all chunks. Errors: ${chunkErrors.map(e => `Chunk ${e.chunkIndex}: ${e.error}`).join("; ")}`);
+        }
+
+        // Update tags for all histories
+        let processedCount = 0;
+        for (const history of histories) {
+          const newTags = tagResults.get(history.url);
+          if (newTags && newTags.length > 0) {
+            const normalizedUrl = normalizeUrl(history.url);
+            // Preserve manual tags, replace AI tags
+            const existingTags = history.tags || { ai: [], manual: [] };
+            await updateHistoryMetadata(normalizedUrl, {
+              tags: {
+                ai: newTags,
+                manual: existingTags.manual || []
+              }
+            });
+            processedCount++;
+          }
+        }
+
+        sendResponse({ ok: true, processedCount });
+      } catch (err) {
+        console.error("Regenerate all tags error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
   // For all other messages, do nothing.
   return false;
 });

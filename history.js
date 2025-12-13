@@ -9,6 +9,7 @@ const domainFilter = document.getElementById("domainFilter");
 const tagFilter = document.getElementById("tagFilter");
 const historiesList = document.getElementById("historiesList");
 const refreshBtn = document.getElementById("refreshHistories");
+const regenerateTagsBtn = document.getElementById("regenerateTagsBtn");
 const historyModal = document.getElementById("historyModal");
 const closeModalBtn = document.getElementById("closeModal");
 const modalTitle = document.getElementById("modalTitle");
@@ -258,6 +259,62 @@ async function viewHistory(url) {
  */
 function openHistoryUrl(url) {
   chrome.tabs.create({ url });
+}
+
+/**
+ * Re-generate tags for all histories using AI.
+ * Handles chunking to respect context length limits.
+ */
+async function regenerateAllTags() {
+  if (allHistories.length === 0) {
+    alert("No conversations to regenerate tags for.");
+    return;
+  }
+
+  if (!confirm(`This will regenerate tags for all ${allHistories.length} conversations. This may take a while. Continue?`)) {
+    return;
+  }
+
+  regenerateTagsBtn.disabled = true;
+  regenerateTagsBtn.textContent = "Regenerating...";
+
+  try {
+    const response = await new Promise((resolve) => {
+      chrome.runtime.sendMessage(
+        {
+          type: "PAGE_SAGE_REGENERATE_ALL_TAGS",
+          payload: {
+            histories: allHistories.map(h => ({
+              url: h.url,
+              conversationHistory: h.conversationHistory,
+              tags: h.tags
+            }))
+          }
+        },
+        (response) => {
+          if (chrome.runtime.lastError) {
+            resolve({ ok: false, error: chrome.runtime.lastError.message });
+          } else {
+            resolve(response);
+          }
+        }
+      );
+    });
+
+    if (!response?.ok) {
+      throw new Error(response?.error || "Failed to regenerate tags");
+    }
+
+    // Reload histories to show updated tags
+    await loadAllHistories();
+    alert(`Successfully regenerated tags for ${response.processedCount || allHistories.length} conversations.`);
+  } catch (err) {
+    console.error("Regenerate all tags error:", err);
+    alert(`Failed to regenerate tags: ${err.message}`);
+  } finally {
+    regenerateTagsBtn.disabled = false;
+    regenerateTagsBtn.textContent = "Re-generate Tags";
+  }
 }
 
 /**
@@ -614,6 +671,7 @@ searchInput.addEventListener("input", filterHistories);
 domainFilter.addEventListener("change", filterHistories);
 tagFilter.addEventListener("change", filterHistories);
 refreshBtn.addEventListener("click", loadAllHistories);
+regenerateTagsBtn.addEventListener("click", regenerateAllTags);
 closeModalBtn.addEventListener("click", () => {
   historyModal.style.display = "none";
   currentModalUrl = null;

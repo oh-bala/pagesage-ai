@@ -370,6 +370,12 @@ body.ps-root {
   margin-bottom: 12px;
 }
 
+.ps-history-header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .ps-small-button {
   padding: 4px 8px;
   font-size: 11px;
