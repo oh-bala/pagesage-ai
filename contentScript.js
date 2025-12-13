@@ -11,6 +11,9 @@ let overlayElement = null;
 let isDragging = false;
 let dragOffset = { x: 0, y: 0 };
 let isMinimized = false;
+let isResizing = false;
+let resizeStartPos = { x: 0, y: 0 };
+let resizeStartSize = { width: 0, height: 0 };
 
 /**
  * Inject preview mode CSS styles into the page.
@@ -423,28 +426,16 @@ function handleMouseClick(event) {
     hoveredElement = null;
   }
   
-  // Automatically exit preview mode after selection, but keep the highlight
-  setTimeout(() => {
-    disablePreviewMode();
-    // Update overlay preview button if it exists
-    if (overlayElement) {
-      const previewBtn = overlayElement.querySelector("#pagesage-preview");
-      if (previewBtn) {
-        previewBtn.textContent = "Select a region";
-        previewBtn.classList.remove("pagesage-btn-danger");
-        previewBtn.classList.add("pagesage-btn-secondary");
-      }
-      const statusEl = overlayElement.querySelector("#pagesage-status");
-      if (statusEl) {
-        statusEl.textContent = "Region selected. You can now ask PageSage.";
-        statusEl.className = "pagesage-status success";
-      }
-    }
-    // Notify background that preview mode was disabled
-    chrome.runtime.sendMessage({
-      type: "PAGE_SAGE_PREVIEW_DISABLED"
-    });
-  }, 300); // Small delay to show the selection briefly
+    // Automatically exit preview mode after selection, but keep the highlight
+    setTimeout(() => {
+      disablePreviewMode();
+      updatePreviewButtonState();
+      setOverlayStatus("Region selected. Chat will use this region's content.", "success");
+      // Notify background that preview mode was disabled
+      chrome.runtime.sendMessage({
+        type: "PAGE_SAGE_PREVIEW_DISABLED"
+      });
+    }, 300); // Small delay to show the selection briefly
 }
 
 /**
@@ -455,15 +446,7 @@ function handleKeyDown(event) {
   
   if (event.key === "Escape") {
     disablePreviewMode();
-    // Update overlay preview button if it exists
-    if (overlayElement) {
-      const previewBtn = overlayElement.querySelector("#pagesage-preview");
-      if (previewBtn) {
-        previewBtn.textContent = "Select a region";
-        previewBtn.classList.remove("pagesage-btn-danger");
-        previewBtn.classList.add("pagesage-btn-secondary");
-      }
-    }
+    updatePreviewButtonState();
     // Notify background that preview mode was disabled
     chrome.runtime.sendMessage({
       type: "PAGE_SAGE_PREVIEW_DISABLED"
@@ -509,6 +492,28 @@ async function getSavedPanelPosition() {
 async function savePanelPosition(position) {
   return new Promise((resolve) => {
     chrome.storage.local.set({ pagesage_panel_saved_position: position }, () => {
+      resolve();
+    });
+  });
+}
+
+/**
+ * Get saved panel size.
+ */
+async function getSavedPanelSize() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["pagesage_panel_saved_size"], (result) => {
+      resolve(result.pagesage_panel_saved_size || null);
+    });
+  });
+}
+
+/**
+ * Save panel size.
+ */
+async function savePanelSize(size) {
+  return new Promise((resolve) => {
+    chrome.storage.local.set({ pagesage_panel_saved_size: size }, () => {
       resolve();
     });
   });
@@ -580,6 +585,9 @@ function injectOverlayCSS() {
       top: 20px;
       right: 20px;
       width: 380px;
+      height: 600px;
+      min-width: 300px;
+      min-height: 200px;
       max-width: calc(100vw - 40px);
       max-height: calc(100vh - 40px);
       background: #ffffff;
@@ -593,6 +601,27 @@ function injectOverlayCSS() {
       color: #0f172a;
       overflow: hidden;
       user-select: none;
+    }
+    .pagesage-resize-handle {
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      width: 20px;
+      height: 20px;
+      cursor: nwse-resize;
+      z-index: 10;
+      background: linear-gradient(135deg, transparent 0%, transparent 40%, rgba(79, 70, 229, 0.3) 40%, rgba(79, 70, 229, 0.3) 45%, transparent 45%, transparent 55%, rgba(79, 70, 229, 0.3) 55%, rgba(79, 70, 229, 0.3) 60%, transparent 60%);
+      background-size: 20px 20px;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    #pagesage-overlay:not(.minimized):hover .pagesage-resize-handle {
+      opacity: 1;
+    }
+    .pagesage-resize-handle:hover {
+      opacity: 1 !important;
+      background: linear-gradient(135deg, transparent 0%, transparent 40%, rgba(79, 70, 229, 0.6) 40%, rgba(79, 70, 229, 0.6) 45%, transparent 45%, transparent 55%, rgba(79, 70, 229, 0.6) 55%, rgba(79, 70, 229, 0.6) 60%, transparent 60%);
+      background-size: 20px 20px;
     }
     @keyframes nebula-shake {
       0%, 100% { transform: translate(0, 0); }
@@ -622,6 +651,8 @@ function injectOverlayCSS() {
       padding: 0 !important;
       min-width: 48px !important;
       max-width: 48px !important;
+      min-height: 48px !important;
+      max-height: 48px !important;
       background: radial-gradient(circle at 30% 30%, rgba(139, 92, 246, 0.95), rgba(99, 102, 241, 0.9) 40%, rgba(59, 130, 246, 0.85) 70%, rgba(96, 165, 250, 0.8)) !important;
       background-size: 200% 200% !important;
       box-shadow: 
@@ -637,6 +668,10 @@ function injectOverlayCSS() {
       visibility: visible !important;
       opacity: 1 !important;
       animation: nebula-pulse 0.6s ease-out;
+      resize: none !important;
+    }
+    #pagesage-overlay.minimized .pagesage-resize-handle {
+      display: none !important;
     }
     #pagesage-overlay.minimized:hover {
       animation: nebula-shake 0.4s ease-in-out infinite;
@@ -731,7 +766,9 @@ function injectOverlayCSS() {
     .pagesage-overlay-body {
       padding: 12px;
       overflow-y: auto;
-      max-height: calc(100vh - 80px);
+      overflow-x: hidden;
+      flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -748,12 +785,30 @@ function injectOverlayCSS() {
       border-radius: 6px;
       border: 1px solid #cbd5f5;
       font-size: 13px;
-      resize: vertical;
+      resize: none;
       outline: none;
       background: #ffffff;
       font-family: inherit;
       width: 100%;
       box-sizing: border-box;
+      flex: 1;
+      min-height: 100px;
+      overflow-y: auto;
+    }
+    .pagesage-summary-text {
+      flex: 1;
+      min-height: 100px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #e5e7eb;
+      font-size: 13px;
+      background: #f9fafb;
+      color: #111827;
+      font-family: inherit;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      line-height: 1.5;
     }
     .pagesage-textarea:focus {
       border-color: #4f46e5;
@@ -800,6 +855,17 @@ function injectOverlayCSS() {
       color: #b91c1c;
       width: 100%;
     }
+    .pagesage-btn-region-selected {
+      background: #dbeafe;
+      color: #1e40af;
+      border: 1px solid #93c5fd;
+      position: relative;
+    }
+    .pagesage-btn-region-selected::before {
+      content: "✓";
+      margin-right: 6px;
+      font-weight: 600;
+    }
     .pagesage-btn-link {
       background: transparent;
       color: #4f46e5;
@@ -809,6 +875,23 @@ function injectOverlayCSS() {
     }
     .pagesage-btn-link.small {
       font-size: 11px;
+    }
+    #pagesage-clear-region {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      line-height: 1;
+      color: #6b7280;
+      border-radius: 4px;
+      transition: background 0.2s, color 0.2s;
+    }
+    #pagesage-clear-region:hover {
+      background: #f3f4f6;
+      color: #111827;
     }
     .pagesage-status {
       min-height: 16px;
@@ -820,71 +903,6 @@ function injectOverlayCSS() {
     }
     .pagesage-status.success {
       color: #15803d;
-    }
-    .pagesage-output-section {
-      border-radius: 10px;
-      background: #f1f5f9;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      position: relative;
-      overflow: hidden;
-      min-height: 120px;
-      max-height: 600px;
-      height: 200px;
-    }
-    .pagesage-output-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12px;
-      color: #6b7280;
-      flex-shrink: 0;
-    }
-    .pagesage-output {
-      margin: 0;
-      height: 200px;
-      min-height: 100px;
-      overflow: auto;
-      white-space: pre-wrap;
-      font-size: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-      color: #111827;
-      flex: 1;
-      resize: none;
-      user-select: text;
-      -webkit-user-select: text;
-      -moz-user-select: text;
-      -ms-user-select: text;
-      cursor: text;
-    }
-    .pagesage-resize-handle {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 8px;
-      cursor: ns-resize;
-      background: transparent;
-      z-index: 10;
-    }
-    .pagesage-resize-handle:hover {
-      background: rgba(79, 70, 229, 0.1);
-    }
-    .pagesage-resize-handle::after {
-      content: "";
-      position: absolute;
-      bottom: 2px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 40px;
-      height: 4px;
-      background: #cbd5e1;
-      border-radius: 2px;
-    }
-    .pagesage-resize-handle:hover::after {
-      background: #4f46e5;
     }
     .pagesage-tabs-section {
       border-radius: 10px;
@@ -926,8 +944,9 @@ function injectOverlayCSS() {
       display: none;
       flex-direction: column;
       padding: 12px;
-      max-height: 500px;
-      overflow-y: auto;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
     }
     .pagesage-tab-content.pagesage-tab-content-active {
       display: flex;
@@ -936,11 +955,15 @@ function injectOverlayCSS() {
       display: flex;
       justify-content: flex-end;
       margin-bottom: 8px;
+      flex-shrink: 0;
     }
     .pagesage-summary-content {
       display: flex;
       flex-direction: column;
       gap: 8px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
     }
     .pagesage-chat-section-inline {
       margin-top: 12px;
@@ -1104,6 +1127,7 @@ function injectOverlayCSS() {
       flex-wrap: wrap;
       gap: 6px;
       margin-top: 4px;
+      margin-bottom: 12px;
     }
     .pagesage-preset-loading {
       display: flex;
@@ -1161,76 +1185,45 @@ async function injectOverlay() {
           <button id="pagesage-close" class="pagesage-btn-icon" title="Close">×</button>
         </div>
       </div>
+      <div class="pagesage-resize-handle" id="pagesage-resize-handle"></div>
       <div class="pagesage-overlay-body" id="pagesage-overlay-body">
         <section class="pagesage-tabs-section" id="pagesage-tabs-section">
           <div class="pagesage-tabs-header">
-            <button class="pagesage-tab pagesage-tab-active" data-tab="summary" id="pagesage-tab-summary">
+            <button class="pagesage-tab" data-tab="summary" id="pagesage-tab-summary">
               Quick Summary
             </button>
-            <button class="pagesage-tab" data-tab="interactive" id="pagesage-tab-interactive">
+            <button class="pagesage-tab pagesage-tab-active" data-tab="interactive" id="pagesage-tab-interactive">
               Ask PageSage
             </button>
           </div>
           
-          <div class="pagesage-tab-content pagesage-tab-content-active" id="pagesage-tab-content-summary">
+          <div class="pagesage-tab-content" id="pagesage-tab-content-summary">
             <div class="pagesage-summary-header">
               <button id="pagesage-summary-regenerate" class="pagesage-btn-link small" title="Regenerate summary">🔄 Regenerate</button>
             </div>
             <div class="pagesage-summary-content">
-              <label class="pagesage-label" for="pagesage-summary-text">
-                Page summary (you can edit this)
-              </label>
-              <textarea
+              <div
                 id="pagesage-summary-text"
-                class="pagesage-textarea"
-                rows="8"
-                placeholder="Generating summary with page type, main subject, and key points..."
-              ></textarea>
-              <div style="display: flex; gap: 8px; margin-top: 8px;">
-                <button id="pagesage-summary-save" class="pagesage-btn-primary" disabled>
-                  Save to History
-                </button>
-              </div>
+                class="pagesage-summary-text"
+              ></div>
             </div>
           </div>
 
-          <div class="pagesage-tab-content" id="pagesage-tab-content-interactive">
-            <button id="pagesage-preview" class="pagesage-btn-secondary">
-              Select a region
-            </button>
-
-            <label class="pagesage-label" for="pagesage-instruction">
-              What would you like to do with this page?
-            </label>
-            <textarea
-              id="pagesage-instruction"
-              class="pagesage-textarea"
-              rows="3"
-              placeholder="Examples: Summarize this page in 5 bullet points; Explain this article in simple terms..."
-            ></textarea>
-
+          <div class="pagesage-tab-content pagesage-tab-content-active" id="pagesage-tab-content-interactive">
             <div class="pagesage-preset-row" id="pagesage-preset-row" style="display: none;">
               <!-- Presets will be dynamically generated here -->
             </div>
 
-            <button id="pagesage-run" class="pagesage-btn-primary">
-              Ask PageSage
-            </button>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button id="pagesage-preview" class="pagesage-btn-secondary" style="flex: 1;">
+                Select a region to chat
+              </button>
+              <button id="pagesage-clear-region" class="pagesage-btn-link small" style="display: none;" title="Clear selection">
+                ✕
+              </button>
+            </div>
 
             <div id="pagesage-status" class="pagesage-status"></div>
-
-            <section class="pagesage-output-section" id="pagesage-output-section">
-              <div class="pagesage-output-header">
-                <span>Answer</span>
-                <div style="display: flex; gap: 8px; align-items: center;">
-                  <button id="pagesage-copy" class="pagesage-btn-link small" disabled>
-                    Copy
-                  </button>
-                </div>
-              </div>
-              <pre id="pagesage-answer" class="pagesage-output"></pre>
-              <div class="pagesage-resize-handle" id="pagesage-resize-handle"></div>
-            </section>
 
             <div class="pagesage-chat-section-inline">
               <div class="pagesage-chat-header-inline">
@@ -1265,6 +1258,13 @@ async function injectOverlay() {
   
   // Apply position preference or saved position
   await applyPanelPosition(overlayElement);
+  
+  // Apply saved size if available
+  const savedSize = await getSavedPanelSize();
+  if (savedSize && savedSize.width && savedSize.height) {
+    overlayElement.style.width = savedSize.width;
+    overlayElement.style.height = savedSize.height;
+  }
   
   setupOverlayHandlers();
   
@@ -1332,14 +1332,8 @@ function setupOverlayHandlers() {
   const header = overlayElement.querySelector("#pagesage-overlay-header");
   const toggleBtn = overlayElement.querySelector("#pagesage-toggle");
   const closeBtn = overlayElement.querySelector("#pagesage-close");
-  const instructionEl = overlayElement.querySelector("#pagesage-instruction");
-  const runBtn = overlayElement.querySelector("#pagesage-run");
   const previewBtn = overlayElement.querySelector("#pagesage-preview");
-  const copyBtn = overlayElement.querySelector("#pagesage-copy");
   const statusEl = overlayElement.querySelector("#pagesage-status");
-  const answerEl = overlayElement.querySelector("#pagesage-answer");
-  const outputSection = overlayElement.querySelector("#pagesage-output-section");
-  const resizeHandle = overlayElement.querySelector("#pagesage-resize-handle");
   const tabsSection = overlayElement.querySelector("#pagesage-tabs-section");
   const tabSummary = overlayElement.querySelector("#pagesage-tab-summary");
   const tabInteractive = overlayElement.querySelector("#pagesage-tab-interactive");
@@ -1349,7 +1343,9 @@ function setupOverlayHandlers() {
   const chatInputEl = overlayElement.querySelector("#pagesage-chat-input");
   const chatSendBtn = overlayElement.querySelector("#pagesage-chat-send");
   const chatClearBtn = overlayElement.querySelector("#pagesage-chat-clear");
+  const clearRegionBtn = overlayElement.querySelector("#pagesage-clear-region");
   const presetRow = overlayElement.querySelector("#pagesage-preset-row");
+  const resizeHandle = overlayElement.querySelector("#pagesage-resize-handle");
   
   let conversationHistory = [];
   let presetsGenerated = false;
@@ -1397,13 +1393,6 @@ function setupOverlayHandlers() {
         
         // Switch to interactive tab if there's history (to show chat)
         switchToTab("interactive");
-        
-        // Also show the answer section with the last assistant message if available
-        const lastAssistantMsg = conversationHistory.filter(m => m.role === "assistant").pop();
-        if (lastAssistantMsg && answerEl) {
-          answerEl.textContent = lastAssistantMsg.content;
-          copyBtn.disabled = false;
-        }
       } else {
         console.log("No chat history found for this URL");
       }
@@ -1555,9 +1544,12 @@ function setupOverlayHandlers() {
       chip.className = "pagesage-chip";
       chip.textContent = preset;
       chip.dataset.preset = preset;
-      chip.addEventListener("click", () => {
-        instructionEl.value = preset;
-        instructionEl.focus();
+      chip.addEventListener("click", async () => {
+        // Set the chat input value and send the message directly
+        chatInputEl.value = preset;
+        adjustChatInputHeight();
+        chatSendBtn.disabled = false;
+        await sendChatMessage();
       });
       presetRow.appendChild(chip);
     }
@@ -1573,9 +1565,62 @@ function setupOverlayHandlers() {
     }
   }, 500);
   
+  // Resizing functionality
+  if (resizeHandle) {
+    resizeHandle.addEventListener("mousedown", (e) => {
+      if (isMinimized) return;
+      e.preventDefault();
+      e.stopPropagation();
+      isResizing = true;
+      const rect = overlayElement.getBoundingClientRect();
+      resizeStartPos.x = e.clientX;
+      resizeStartPos.y = e.clientY;
+      resizeStartSize.width = rect.width;
+      resizeStartSize.height = rect.height;
+      document.addEventListener("mousemove", handleResize);
+      document.addEventListener("mouseup", stopResize);
+    });
+  }
+  
+  function handleResize(e) {
+    if (!isResizing || isMinimized) return;
+    
+    const deltaX = e.clientX - resizeStartPos.x;
+    const deltaY = e.clientY - resizeStartPos.y;
+    
+    const newWidth = Math.max(300, Math.min(resizeStartSize.width + deltaX, window.innerWidth - 40));
+    const newHeight = Math.max(200, Math.min(resizeStartSize.height + deltaY, window.innerHeight - 40));
+    
+    overlayElement.style.width = `${newWidth}px`;
+    overlayElement.style.height = `${newHeight}px`;
+  }
+  
+  async function stopResize() {
+    if (!isResizing) return;
+    
+    isResizing = false;
+    document.removeEventListener("mousemove", handleResize);
+    document.removeEventListener("mouseup", stopResize);
+    
+    // Save the new size
+    const rect = overlayElement.getBoundingClientRect();
+    const savedSize = {
+      width: `${rect.width}px`,
+      height: `${rect.height}px`
+    };
+    await savePanelSize(savedSize);
+    
+    // Adjust summary textarea height after resizing
+    setTimeout(() => {
+      if (typeof adjustSummaryTextareaHeight === 'function') {
+        adjustSummaryTextareaHeight();
+      }
+    }, 0);
+  }
+  
   // Dragging - allow dragging both when minimized and expanded
   header.addEventListener("mousedown", (e) => {
-    if (e.target.closest("button")) return;
+    if (e.target.closest("button") || e.target.closest(".pagesage-resize-handle")) return;
     isDragging = true;
     const rect = overlayElement.getBoundingClientRect();
     dragOffset.x = e.clientX - rect.left;
@@ -1586,7 +1631,7 @@ function setupOverlayHandlers() {
   });
   
   function handleDrag(e) {
-    if (!isDragging) return;
+    if (!isDragging || isResizing) return;
     const x = e.clientX - dragOffset.x;
     const y = e.clientY - dragOffset.y;
     
@@ -1729,8 +1774,20 @@ function setupOverlayHandlers() {
     } else {
       overlayElement.classList.remove("minimized");
       toggleBtn.textContent = "−";
+      // Restore saved size if available
+      const savedSize = await getSavedPanelSize();
+      if (savedSize && savedSize.width && savedSize.height) {
+        overlayElement.style.width = savedSize.width;
+        overlayElement.style.height = savedSize.height;
+      }
       // Adjust position to ensure panel is fully visible
       await adjustPanelPosition();
+      // Adjust summary textarea height after expanding
+      setTimeout(() => {
+        if (typeof adjustSummaryTextareaHeight === 'function') {
+          adjustSummaryTextareaHeight();
+        }
+      }, 100);
     }
   });
   
@@ -1774,104 +1831,30 @@ function setupOverlayHandlers() {
     }
   });
   
+  // Initialize button state
+  updatePreviewButtonState();
+
+  // Clear region button
+  if (clearRegionBtn) {
+    clearRegionBtn.addEventListener("click", () => {
+      clearSelectedRegion();
+    });
+  }
+
   // Preview mode toggle
   previewBtn.addEventListener("click", async () => {
     if (previewModeActive) {
       disablePreviewMode();
-      previewBtn.textContent = "Select a region";
-      previewBtn.classList.remove("pagesage-btn-danger");
-      previewBtn.classList.add("pagesage-btn-secondary");
-      setOverlayStatus("Preview mode disabled.", "success");
+      updatePreviewButtonState();
+      if (selectedElement) {
+        setOverlayStatus("Region selected. Chat will use this region's content.", "success");
+      } else {
+        setOverlayStatus("No region selected. Chat will use the entire page.", "info");
+      }
     } else {
       enablePreviewMode();
-      previewBtn.textContent = "Exit Preview";
-      previewBtn.classList.add("pagesage-btn-danger");
-      previewBtn.classList.remove("pagesage-btn-secondary");
+      updatePreviewButtonState();
       setOverlayStatus("Preview mode active. Click on any region to select it. Press ESC to exit.", "info");
-    }
-  });
-  
-  // Run button
-  runBtn.addEventListener("click", async () => {
-    const instruction = (instructionEl.value || "").trim();
-    if (!instruction) {
-      setOverlayStatus("Please enter what you want PageSage to do with this page.", "error");
-      instructionEl.focus();
-      return;
-    }
-    
-    runBtn.disabled = true;
-    instructionEl.disabled = true;
-    answerEl.textContent = "";
-    copyBtn.disabled = true;
-    setOverlayStatus("Reading page and asking the model...", "info");
-    runBtn.textContent = "Working...";
-    
-    try {
-      const pageContent = previewModeActive && selectedElement 
-        ? getSelectedContent() 
-        : extractMainContent();
-      
-      if (!pageContent || pageContent.length < 50) {
-        setOverlayStatus("This page does not seem to have enough readable content.", "error");
-        runBtn.disabled = false;
-        instructionEl.disabled = false;
-        runBtn.textContent = "Ask PageSage";
-        return;
-      }
-      
-      const response = await chrome.runtime.sendMessage({
-        type: "PAGE_SAGE_CALL_LLM",
-        payload: { pageContent, userInstruction: instruction }
-      });
-      
-      if (!response?.ok) {
-        setOverlayStatus(`Model call failed. ${response?.error || ""}`.trim(), "error");
-      } else {
-        const answer = response.answer || "";
-        answerEl.textContent = answer;
-        copyBtn.disabled = !answer;
-        
-        // Initialize chat mode with first answer, including the user instruction for context
-        conversationHistory = [
-          { role: "user", content: instruction },
-          { role: "assistant", content: answer }
-        ];
-        
-        // Clear previous chat messages if any
-        chatMessagesEl.innerHTML = "";
-        // Display both user and assistant messages to match stored history
-        addChatMessage("user", instruction);
-        addChatMessage("ai", answer);
-        
-        // Save chat history
-        await saveChatHistory();
-        
-        // Switch to interactive tab to show the conversation
-        switchToTab("interactive");
-        
-        setOverlayStatus("Done.", "success");
-      }
-    } catch (err) {
-      console.error("PageSage overlay error:", err);
-      setOverlayStatus(err?.message || String(err), "error");
-    } finally {
-      runBtn.disabled = false;
-      instructionEl.disabled = false;
-      runBtn.textContent = "Ask PageSage";
-    }
-  });
-  
-  // Copy button
-  copyBtn.addEventListener("click", async () => {
-    const text = answerEl.textContent || "";
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setOverlayStatus("Copied to clipboard.", "success");
-    } catch (err) {
-      console.error("Copy failed:", err);
-      setOverlayStatus("Could not copy to clipboard.", "error");
     }
   });
 
@@ -2006,6 +1989,8 @@ function setupOverlayHandlers() {
     if (tabName === "summary") {
       tabSummary.classList.add("pagesage-tab-active");
       tabContentSummary.classList.add("pagesage-tab-content-active");
+      // Adjust textarea height when switching to summary tab
+      setTimeout(adjustSummaryTextareaHeight, 0);
     } else if (tabName === "interactive") {
       tabInteractive.classList.add("pagesage-tab-active");
       tabContentInteractive.classList.add("pagesage-tab-content-active");
@@ -2045,41 +2030,64 @@ function setupOverlayHandlers() {
 
   // Auto-summary section handlers
   const summaryTextEl = overlayElement.querySelector("#pagesage-summary-text");
-  const summarySaveBtn = overlayElement.querySelector("#pagesage-summary-save");
   const summaryRegenerateBtn = overlayElement.querySelector("#pagesage-summary-regenerate");
   
   let autoSummaryGenerated = false;
-  let currentSummary = "";
 
   // Generate auto-summary
   async function generateAutoSummary() {
     if (autoSummaryGenerated) return; // Don't regenerate if already generated
     
     try {
-      summaryTextEl.disabled = true;
-      summaryTextEl.value = "Generating summary...";
-      summarySaveBtn.disabled = true;
+      summaryTextEl.textContent = "Generating summary...";
       
       const pageContent = extractMainContent();
       if (!pageContent || pageContent.length < 50) {
-        summaryTextEl.value = "Not enough content on this page to generate a summary.";
-        summaryTextEl.disabled = false;
+        summaryTextEl.textContent = "Not enough content on this page to generate a summary.";
         return;
+      }
+
+      // Get the configured Quick Summary prompt, or use default
+      let quickSummaryPrompt = "";
+      try {
+        const promptResponse = await chrome.runtime.sendMessage({
+          type: "PAGE_SAGE_GET_QUICK_SUMMARY_PROMPT"
+        });
+        if (promptResponse?.ok && promptResponse.prompt) {
+          quickSummaryPrompt = promptResponse.prompt;
+        }
+      } catch (err) {
+        console.error("Error fetching Quick Summary prompt:", err);
+      }
+      
+      // If no prompt is configured, use the default
+      if (!quickSummaryPrompt) {
+        quickSummaryPrompt = `Analyze this webpage and provide a concise, valuable summary that helps the user quickly understand what this page is about.
+
+Requirements:
+1. Page Type Identification: First, identify what type of page this is (e.g., service description, product introduction, blog post, documentation, tutorial, company page, etc.)
+
+2. Core Information: Based on the page type, extract and present the most relevant information:
+   - If it's a service/product page: Identify what the service/product is in one clear sentence, outline the core values and benefits, and identify who the target audience is.
+   - If it's a blog/article: Summarize the main topic, key arguments or insights, and the main takeaways.
+   - If it's documentation: Explain what is being documented, the main concepts covered, and who would find it useful.
+   - For other page types: Adapt the summary to highlight what matters most for that type of content.
+
+3. Format: Write in clear, readable paragraphs. Be concise but informative. Focus on what the user needs to know to understand the page's purpose and value.
+
+Write the summary in plain text format, without markdown formatting or section headers.`;
       }
 
       const response = await chrome.runtime.sendMessage({
         type: "PAGE_SAGE_CALL_LLM",
         payload: { 
           pageContent, 
-          userInstruction: "Analyze this page and provide a structured summary with the following information:\n\n1. Page Type: Identify what type of page this is (e.g., product page, feature documentation, capability overview, article, tutorial, etc.)\n\n2. Main Subject: Provide a brief introduction about the page's main subject or topic (2-3 sentences)\n\n3. Key Points: List 3-5 key points or takeaways from the page\n\nFormat your response clearly with these sections labeled."
+          userInstruction: quickSummaryPrompt
         }
       });
 
       if (response?.ok && response.answer) {
-        currentSummary = response.answer;
-        summaryTextEl.value = currentSummary;
-        summaryTextEl.disabled = false;
-        summarySaveBtn.disabled = false;
+        summaryTextEl.textContent = response.answer;
         autoSummaryGenerated = true;
         
         // Switch to summary tab to show the generated summary
@@ -2094,97 +2102,69 @@ function setupOverlayHandlers() {
             toggleBtn.textContent = "−";
           }
         }
+        
+        // Adjust textarea height after summary is generated
+        setTimeout(adjustSummaryTextareaHeight, 100);
       } else {
-        summaryTextEl.value = `Failed to generate summary: ${response?.error || "Unknown error"}`;
-        summaryTextEl.disabled = false;
+        summaryTextEl.textContent = `Failed to generate summary: ${response?.error || "Unknown error"}`;
       }
     } catch (err) {
       console.error("Auto-summary generation error:", err);
-      summaryTextEl.value = `Error: ${err?.message || String(err)}`;
-      summaryTextEl.disabled = false;
+      summaryTextEl.textContent = `Error: ${err?.message || String(err)}`;
     }
   }
 
-  // Save summary to history
-  async function saveSummaryToHistory() {
-    const summary = (summaryTextEl.value || "").trim();
-    if (!summary) {
-      setOverlayStatus("Summary is empty.", "error");
-      return;
+  // Function to adjust summary text height to fill available space
+  function adjustSummaryTextareaHeight() {
+    if (!summaryTextEl || !overlayElement || isMinimized) return;
+    
+    // Only adjust if summary tab is active
+    const tabContent = overlayElement.querySelector("#pagesage-tab-content-summary");
+    if (!tabContent || !tabContent.classList.contains("pagesage-tab-content-active")) return;
+    
+    const summaryContent = overlayElement.querySelector(".pagesage-summary-content");
+    if (!summaryContent) return;
+    
+    // Calculate available height using flexbox layout
+    const overlayRect = overlayElement.getBoundingClientRect();
+    const headerHeight = overlayElement.querySelector(".pagesage-overlay-header")?.offsetHeight || 0;
+    const tabsHeaderHeight = overlayElement.querySelector(".pagesage-tabs-header")?.offsetHeight || 0;
+    const bodyPadding = 24; // 12px top + 12px bottom
+    const tabContentPadding = 24; // 12px top + 12px bottom
+    const summaryHeaderHeight = overlayElement.querySelector(".pagesage-summary-header")?.offsetHeight || 0;
+    const gaps = 8; // gap between elements (summary-content gap)
+    
+    const availableHeight = overlayRect.height - headerHeight - tabsHeaderHeight - bodyPadding - tabContentPadding - summaryHeaderHeight - gaps;
+    
+    // Set minimum height of 100px, but allow it to grow with panel
+    if (availableHeight > 100) {
+      summaryTextEl.style.height = `${Math.max(100, availableHeight)}px`;
+    } else {
+      summaryTextEl.style.height = "100px";
     }
-
-    try {
-      summarySaveBtn.disabled = true;
-      summarySaveBtn.textContent = "Saving...";
-      
-      // Create a conversation history entry
-      const summaryConversationHistory = [
-        { role: "user", content: "Analyze this page and provide a structured summary with the following information:\n\n1. Page Type: Identify what type of page this is (e.g., product page, feature documentation, capability overview, article, tutorial, etc.)\n\n2. Main Subject: Provide a brief introduction about the page's main subject or topic (2-3 sentences)\n\n3. Key Points: List 3-5 key points or takeaways from the page\n\nFormat your response clearly with these sections labeled." },
-        { role: "assistant", content: summary }
-      ];
-
-      // Generate tags for the summary
-      const tagResponse = await chrome.runtime.sendMessage({
-        type: "PAGE_SAGE_GENERATE_TAGS",
-        payload: { url: currentUrl, conversationHistory: summaryConversationHistory }
-      });
-
-      if (tagResponse?.ok && tagResponse.tags) {
-        // Update tags in metadata
-        await chrome.runtime.sendMessage({
-          type: "PAGE_SAGE_UPDATE_TAGS",
-          payload: { url: currentUrl, tags: { ai: tagResponse.tags, manual: [] } }
-        });
-      }
-
-      // Save the conversation history
-      const saveResponse = await chrome.runtime.sendMessage({
-        type: "PAGE_SAGE_SAVE_CHAT_HISTORY",
-        payload: { url: currentUrl, conversationHistory: summaryConversationHistory }
-      });
-
-      if (saveResponse?.ok) {
-        // Update local conversation history to include the summary
-        conversationHistory = summaryConversationHistory;
-        
-        setOverlayStatus("Summary saved to history!", "success");
-        // Switch to interactive tab to show the saved conversation
-        setTimeout(() => {
-          switchToTab("interactive");
-        }, 1000);
-      } else {
-        throw new Error(saveResponse?.error || "Failed to save summary");
-      }
-    } catch (err) {
-      console.error("Save summary error:", err);
-      setOverlayStatus(`Failed to save: ${err?.message || String(err)}`, "error");
-    } finally {
-      summarySaveBtn.disabled = false;
-      summarySaveBtn.textContent = "Save to History";
+  }
+  
+  // Adjust textarea height on resize
+  const resizeObserver = new ResizeObserver(() => {
+    if (!isMinimized) {
+      adjustSummaryTextareaHeight();
     }
+  });
+  
+  if (overlayElement) {
+    resizeObserver.observe(overlayElement);
   }
 
   // Event handlers for auto-summary
-  if (summarySaveBtn) {
-    summarySaveBtn.addEventListener("click", saveSummaryToHistory);
-  }
-
   if (summaryRegenerateBtn) {
     summaryRegenerateBtn.addEventListener("click", async () => {
       autoSummaryGenerated = false;
       await generateAutoSummary();
     });
   }
-
-  // Enable save button when summary text changes
-  if (summaryTextEl) {
-    summaryTextEl.addEventListener("input", () => {
-      const hasContent = (summaryTextEl.value || "").trim().length > 0;
-      if (summarySaveBtn) {
-        summarySaveBtn.disabled = !hasContent;
-      }
-    });
-  }
+  
+  // Initial adjustment
+  setTimeout(adjustSummaryTextareaHeight, 100);
 
   // Generate auto-summary after a short delay when overlay is injected
   // Skip if there's already chat history for this page
@@ -2204,53 +2184,51 @@ function setupOverlayHandlers() {
       generateAutoSummary();
     }
   }, 1000);
+}
 
-  // Resize handle for answer container
-  let isResizing = false;
-  let resizeStartY = 0;
-  let resizeStartHeight = 0;
-
-  resizeHandle.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    isResizing = true;
-    resizeStartY = e.clientY;
-    resizeStartHeight = outputSection.offsetHeight;
-    document.addEventListener("mousemove", handleResize);
-    document.addEventListener("mouseup", stopResize);
-  });
-
-  function handleResize(e) {
-    if (!isResizing) return;
-    const deltaY = e.clientY - resizeStartY;
-    const newHeight = Math.max(120, Math.min(600, resizeStartHeight + deltaY));
-    outputSection.style.height = `${newHeight}px`;
-    // Adjust the answer element height to fill the container
-    const headerHeight = outputSection.querySelector(".pagesage-output-header").offsetHeight;
-    const padding = 16; // 8px top + 8px bottom
-    answerEl.style.height = `${newHeight - headerHeight - padding}px`;
+/**
+ * Clear the selected region.
+ */
+function clearSelectedRegion() {
+  if (selectedElement) {
+    unhighlightElement(selectedElement);
+    selectedElement = null;
   }
+  updatePreviewButtonState();
+  setOverlayStatus("Selection cleared. Chat will use the entire page.", "info");
+}
 
-  function stopResize() {
-    isResizing = false;
-    document.removeEventListener("mousemove", handleResize);
-    document.removeEventListener("mouseup", stopResize);
-    // Save the height preference
-    chrome.storage.local.set({
-      pagesage_answer_height: outputSection.offsetHeight
-    });
+/**
+ * Update preview button state based on current selection and preview mode.
+ */
+function updatePreviewButtonState() {
+  if (!overlayElement) return;
+  const previewBtn = overlayElement.querySelector("#pagesage-preview");
+  const clearBtn = overlayElement.querySelector("#pagesage-clear-region");
+  if (!previewBtn) return;
+  
+  if (previewModeActive) {
+    // Preview mode is active
+    previewBtn.textContent = "Exit Preview";
+    previewBtn.classList.add("pagesage-btn-danger");
+    previewBtn.classList.remove("pagesage-btn-secondary");
+    previewBtn.classList.remove("pagesage-btn-region-selected");
+    if (clearBtn) clearBtn.style.display = "none";
+  } else if (selectedElement) {
+    // Region is selected but preview mode is inactive
+    previewBtn.textContent = "Region selected";
+    previewBtn.classList.remove("pagesage-btn-danger");
+    previewBtn.classList.add("pagesage-btn-secondary");
+    previewBtn.classList.add("pagesage-btn-region-selected");
+    if (clearBtn) clearBtn.style.display = "inline-flex";
+  } else {
+    // Default state - no region selected
+    previewBtn.textContent = "Select a region to chat";
+    previewBtn.classList.remove("pagesage-btn-danger");
+    previewBtn.classList.add("pagesage-btn-secondary");
+    previewBtn.classList.remove("pagesage-btn-region-selected");
+    if (clearBtn) clearBtn.style.display = "none";
   }
-
-  // Load saved height preference
-  chrome.storage.local.get(["pagesage_answer_height"], (result) => {
-    if (result.pagesage_answer_height) {
-      const savedHeight = result.pagesage_answer_height;
-      outputSection.style.height = `${savedHeight}px`;
-      const headerHeight = outputSection.querySelector(".pagesage-output-header").offsetHeight;
-      const padding = 16;
-      answerEl.style.height = `${savedHeight - headerHeight - padding}px`;
-    }
-  });
 }
 
 /**
@@ -2445,15 +2423,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "PAGE_SAGE_ENABLE_PREVIEW") {
     try {
       enablePreviewMode();
-      // Update overlay preview button if it exists
-      if (overlayElement) {
-        const previewBtn = overlayElement.querySelector("#pagesage-preview");
-        if (previewBtn) {
-          previewBtn.textContent = "Exit Preview";
-          previewBtn.classList.add("pagesage-btn-danger");
-          previewBtn.classList.remove("pagesage-btn-secondary");
-        }
-      }
+      updatePreviewButtonState();
       sendResponse({ ok: true });
     } catch (err) {
       console.error("PageSage preview enable error:", err);
@@ -2468,15 +2438,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "PAGE_SAGE_DISABLE_PREVIEW") {
     try {
       disablePreviewMode();
-      // Update overlay preview button if it exists
-      if (overlayElement) {
-        const previewBtn = overlayElement.querySelector("#pagesage-preview");
-        if (previewBtn) {
-          previewBtn.textContent = "Select a region";
-          previewBtn.classList.remove("pagesage-btn-danger");
-          previewBtn.classList.add("pagesage-btn-secondary");
-        }
-      }
+      updatePreviewButtonState();
       sendResponse({ ok: true });
     } catch (err) {
       console.error("PageSage preview disable error:", err);
