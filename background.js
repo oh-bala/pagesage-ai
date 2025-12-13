@@ -1210,21 +1210,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
 
-        // Get existing tags from all other histories for consistency
-        const allExistingTags = await new Promise((resolve) => {
+        // Get existing tags and summary from metadata
+        const { allExistingTags, summary } = await new Promise((resolve) => {
           const tagSet = new Set();
+          let currentSummary = "";
           chrome.storage.local.get([STORAGE_KEYS.HISTORY_TAGS], (result) => {
             const allMetadata = result[STORAGE_KEYS.HISTORY_TAGS] || {};
             const normalizedUrl = normalizeUrl(url);
             
             for (const [historyUrl, metadata] of Object.entries(allMetadata)) {
-              // Skip current history
-              if (normalizeUrl(historyUrl) === normalizedUrl) continue;
+              const normalizedHistoryUrl = normalizeUrl(historyUrl);
               
+              // Get summary for current history
+              if (normalizedHistoryUrl === normalizedUrl) {
+                currentSummary = metadata.summary || "";
+                continue;
+              }
+              
+              // Collect tags from other histories
               const tags = metadata.tags || { ai: [], manual: [] };
               [...(tags.ai || []), ...(tags.manual || [])].forEach(tag => tagSet.add(tag));
             }
-            resolve(tagSet);
+            resolve({ allExistingTags: tagSet, summary: currentSummary });
           });
         });
 
@@ -1232,6 +1239,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const conversationText = conversationHistory
           .map(msg => `${msg.role === "user" ? "User" : "Assistant"}: ${msg.content}`)
           .join("\n\n");
+        
+        // Include summary if available
+        const summaryText = summary ? `\n\nSummary: ${summary}` : "";
 
         const preferredLanguage = await getPreferredLanguage();
         let languageInstruction = "";
@@ -1256,7 +1266,7 @@ IMPORTANT RULES:
 6. Preserve important distinctions - don't over-generalize, but do group related concepts.
 
 Conversation:
-${conversationText.substring(0, 3000)}${existingTagsContext}${languageInstruction}
+${conversationText.substring(0, 3000)}${summaryText}${existingTagsContext}${languageInstruction}
 
 Return ONLY a comma-separated list of tags, no explanation, no markdown. Example: "embodied-ai, humanoid, robotics, vla-algorithm"`;
 
@@ -1448,9 +1458,12 @@ Return ONLY a comma-separated list of tags, no explanation, no markdown. Example
           const conversationText = history.conversationHistory
             .map(msg => `${msg.role === "user" ? "User" : "Assistant"}: ${msg.content}`)
             .join("\n\n");
+          const summaryText = history.summary || "";
           
           // Estimate tokens for this history (rough: 4 chars per token)
-          const estimatedTokens = Math.ceil(conversationText.length / 4) + 100; // +100 for URL and metadata
+          // Include summary in token estimation
+          const totalTextLength = conversationText.length + summaryText.length;
+          const estimatedTokens = Math.ceil(totalTextLength / 4) + 100; // +100 for URL and metadata
           
           // If adding this history would exceed the limit, start a new chunk
           if (currentChunkTokens + estimatedTokens > MAX_CONTEXT_TOKENS && currentChunk.length > 0) {
@@ -1489,10 +1502,11 @@ Return ONLY a comma-separated list of tags, no explanation, no markdown. Example
               const conversationText = h.conversationHistory
                 .map(msg => `${msg.role === "user" ? "User" : "Assistant"}: ${msg.content}`)
                 .join("\n\n");
+              const summaryText = h.summary ? `\nSummary: ${h.summary}` : "";
               return `History ${idx + 1}:
 URL: ${h.url}
 Conversation:
-${conversationText}
+${conversationText}${summaryText}
 Current tags: ${[...(h.tags?.ai || []), ...(h.tags?.manual || [])].join(", ") || "none"}`;
             }).join("\n\n---\n\n");
 
