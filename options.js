@@ -11,6 +11,22 @@ const presetProviderEl = document.getElementById("presetProvider");
 const panelPositionEl = document.getElementById("panelPosition");
 const quickSummaryPromptEl = document.getElementById("quickSummaryPrompt");
 
+// TTS provider elements
+const ttsProvidersListEl = document.getElementById("ttsProvidersList");
+const addTTSProviderButton = document.getElementById("addTTSProvider");
+const ttsFormEl = document.getElementById("ttsProviderForm");
+const ttsIdEl = document.getElementById("ttsProviderId");
+const ttsNameEl = document.getElementById("ttsProviderName");
+const ttsTypeEl = document.getElementById("ttsProviderType");
+const ttsBaseUrlEl = document.getElementById("ttsProviderBaseUrl");
+const ttsApiKeyEl = document.getElementById("ttsProviderApiKey");
+const ttsVoiceIdEl = document.getElementById("ttsProviderVoiceId");
+const ttsModelEl = document.getElementById("ttsProviderModel");
+const ttsSpeedEl = document.getElementById("ttsProviderSpeed");
+const ttsStabilityEl = document.getElementById("ttsProviderStability");
+const ttsActiveEl = document.getElementById("ttsProviderActive");
+const deleteTTSButton = document.getElementById("deleteTTSProvider");
+
 const formEl = document.getElementById("providerForm");
 const idEl = document.getElementById("providerId");
 const nameEl = document.getElementById("providerName");
@@ -30,6 +46,10 @@ let excludeDomains = [];
 let userPersona = "";
 let panelPosition = "top-right";
 let quickSummaryPrompt = "";
+
+// TTS provider state
+let ttsProviders = [];
+let activeTTSProviderId = null;
 
 function setStatus(text, type = "info") {
   statusEl.textContent = text || "";
@@ -380,6 +400,211 @@ quickSummaryPromptEl?.addEventListener("blur", () => {
   saveProviders();
 });
 
+// TTS Provider Management Functions
+function generateTTSId() {
+  return `tts_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function renderTTSProvidersList() {
+  if (!ttsProvidersListEl) return;
+  
+  const currentValue = ttsProvidersListEl.value;
+  ttsProvidersListEl.innerHTML = '<option value="">-- Select a provider --</option>';
+
+  if (!ttsProviders.length) {
+    return;
+  }
+
+  for (const provider of ttsProviders) {
+    const option = document.createElement("option");
+    option.value = provider.id;
+    let displayText = provider.name || "(unnamed TTS provider)";
+    if (provider.id === activeTTSProviderId) {
+      displayText += " [default]";
+    }
+    option.textContent = displayText;
+    ttsProvidersListEl.appendChild(option);
+  }
+  
+  if (currentValue && ttsProviders.find(p => p.id === currentValue)) {
+    ttsProvidersListEl.value = currentValue;
+  } else {
+    ttsProvidersListEl.value = "";
+  }
+}
+
+async function loadTTSProviders() {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(
+      { type: "PAGE_SAGE_GET_TTS_PROVIDERS" },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          setStatus(chrome.runtime.lastError.message, "error");
+          resolve();
+          return;
+        }
+        if (!response?.ok) {
+          setStatus(response?.error || "Could not load TTS providers.", "error");
+          resolve();
+          return;
+        }
+        ttsProviders = response.providers || [];
+        activeTTSProviderId = response.activeId || null;
+        renderTTSProvidersList();
+        resolve();
+      }
+    );
+  });
+}
+
+async function saveTTSProviders() {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(
+      {
+        type: "PAGE_SAGE_SAVE_TTS_PROVIDERS",
+        payload: { 
+          providers: ttsProviders, 
+          activeId: activeTTSProviderId
+        }
+      },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          setStatus(chrome.runtime.lastError.message, "error");
+          resolve();
+          return;
+        }
+        if (!response?.ok) {
+          setStatus(response?.error || "Could not save TTS providers.", "error");
+          resolve();
+          return;
+        }
+        setStatus("Saved.", "success");
+        resolve();
+      }
+    );
+  });
+}
+
+function clearTTSForm() {
+  ttsIdEl.value = "";
+  ttsNameEl.value = "";
+  ttsTypeEl.value = "elevenlabs";
+  ttsBaseUrlEl.value = "https://api.elevenlabs.io/v1";
+  ttsApiKeyEl.value = "";
+  ttsVoiceIdEl.value = "";
+  ttsModelEl.value = "";
+  ttsSpeedEl.value = "";
+  ttsStabilityEl.value = "";
+  ttsActiveEl.checked = false;
+  deleteTTSButton.disabled = true;
+}
+
+function fillTTSForm(provider) {
+  ttsIdEl.value = provider.id;
+  ttsNameEl.value = provider.name || "";
+  ttsTypeEl.value = provider.type || "elevenlabs";
+  ttsBaseUrlEl.value = provider.apiBaseUrl || "https://api.elevenlabs.io/v1";
+  ttsApiKeyEl.value = provider.apiKey || "";
+  ttsVoiceIdEl.value = provider.voiceId || "";
+  ttsModelEl.value = provider.model || "";
+  ttsSpeedEl.value = provider.speed !== undefined ? provider.speed : "";
+  ttsStabilityEl.value = provider.stability !== undefined ? provider.stability : "";
+  ttsActiveEl.checked = provider.id === activeTTSProviderId;
+  deleteTTSButton.disabled = false;
+}
+
+// TTS Provider Event Handlers
+if (ttsProvidersListEl) {
+  ttsProvidersListEl.addEventListener("change", (event) => {
+    const id = event.target.value;
+    if (!id) {
+      clearTTSForm();
+      return;
+    }
+    const provider = ttsProviders.find((p) => p.id === id);
+    if (!provider) return;
+    fillTTSForm(provider);
+  });
+}
+
+if (addTTSProviderButton) {
+  addTTSProviderButton.addEventListener("click", () => {
+    clearTTSForm();
+    setStatus("");
+    if (ttsProvidersListEl) {
+      ttsProvidersListEl.value = "";
+    }
+    ttsNameEl.focus();
+  });
+}
+
+if (ttsFormEl) {
+  ttsFormEl.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const id = ttsIdEl.value || generateTTSId();
+    const provider = {
+      id,
+      name: ttsNameEl.value.trim() || "Unnamed TTS provider",
+      type: ttsTypeEl.value || "elevenlabs",
+      apiBaseUrl: ttsBaseUrlEl.value.trim() || "https://api.elevenlabs.io/v1",
+      apiKey: ttsApiKeyEl.value.trim(),
+      voiceId: ttsVoiceIdEl.value.trim(),
+      model: ttsModelEl.value.trim() || undefined,
+      speed: ttsSpeedEl.value ? parseFloat(ttsSpeedEl.value) : undefined,
+      stability: ttsStabilityEl.value ? parseFloat(ttsStabilityEl.value) : undefined
+    };
+
+    if (!provider.apiKey) {
+      setStatus("API key is required.", "error");
+      ttsApiKeyEl.focus();
+      return;
+    }
+    if (!provider.voiceId) {
+      setStatus("Voice ID is required.", "error");
+      ttsVoiceIdEl.focus();
+      return;
+    }
+
+    const existingIndex = ttsProviders.findIndex((p) => p.id === id);
+    if (existingIndex >= 0) {
+      ttsProviders[existingIndex] = provider;
+    } else {
+      ttsProviders.push(provider);
+    }
+
+    if (ttsActiveEl.checked || !activeTTSProviderId) {
+      activeTTSProviderId = id;
+    }
+
+    await saveTTSProviders();
+    renderTTSProvidersList();
+    if (ttsProvidersListEl) {
+      ttsProvidersListEl.value = provider.id;
+    }
+    fillTTSForm(provider);
+  });
+}
+
+if (deleteTTSButton) {
+  deleteTTSButton.addEventListener("click", async () => {
+    const id = ttsIdEl.value;
+    if (!id) return;
+
+    ttsProviders = ttsProviders.filter((p) => p.id !== id);
+    if (activeTTSProviderId === id) {
+      activeTTSProviderId = ttsProviders[0]?.id || null;
+    }
+
+    await saveTTSProviders();
+    renderTTSProvidersList();
+    clearTTSForm();
+    if (ttsProvidersListEl) {
+      ttsProvidersListEl.value = "";
+    }
+  });
+}
+
 // Collapsible sections functionality
 function initCollapsibleSections() {
   const sections = document.querySelectorAll('.ps-collapsible');
@@ -444,6 +669,18 @@ function toggleSection(section, sectionId) {
     fillForm(providers[0]);
   } else {
     clearForm();
+  }
+  
+  // Load TTS providers
+  await loadTTSProviders();
+  if (ttsProviders.length) {
+    // Select first TTS provider in dropdown and fill form
+    if (ttsProvidersListEl) {
+      ttsProvidersListEl.value = ttsProviders[0].id;
+    }
+    fillTTSForm(ttsProviders[0]);
+  } else {
+    clearTTSForm();
   }
   
   // Initialize collapsible sections

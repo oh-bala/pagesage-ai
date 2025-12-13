@@ -12,7 +12,9 @@ const STORAGE_KEYS = {
   HISTORY_TAGS: "pagesage_history_tags",
   USER_PERSONA: "pagesage_user_persona",
   PANEL_POSITION: "pagesage_panel_position",
-  QUICK_SUMMARY_PROMPT: "pagesage_quick_summary_prompt"
+  QUICK_SUMMARY_PROMPT: "pagesage_quick_summary_prompt",
+  TTS_PROVIDERS: "pagesage_tts_providers",
+  ACTIVE_TTS_PROVIDER_ID: "pagesage_active_tts_provider_id"
 };
 
 /**
@@ -161,6 +163,46 @@ async function savePresetProvider(presetProviderId) {
   return new Promise((resolve) => {
     chrome.storage.local.set({ [STORAGE_KEYS.PRESET_PROVIDER_ID]: presetProviderId || null }, () => resolve());
   });
+}
+
+/**
+ * Get all configured TTS providers and active provider ID.
+ * TTS providers are objects: { id, name, type, apiBaseUrl, apiKey, voiceId, model, speed, stability }
+ */
+async function getTTSProviders() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(
+      [STORAGE_KEYS.TTS_PROVIDERS, STORAGE_KEYS.ACTIVE_TTS_PROVIDER_ID],
+      (result) => {
+        const providers = result[STORAGE_KEYS.TTS_PROVIDERS] || [];
+        const activeId = result[STORAGE_KEYS.ACTIVE_TTS_PROVIDER_ID] || null;
+        resolve({ providers, activeId });
+      }
+    );
+  });
+}
+
+/**
+ * Save TTS providers and (optionally) active provider ID.
+ */
+async function saveTTSProviders(providers, activeId) {
+  return new Promise((resolve) => {
+    const payload = { [STORAGE_KEYS.TTS_PROVIDERS]: providers };
+    if (activeId !== undefined) {
+      payload[STORAGE_KEYS.ACTIVE_TTS_PROVIDER_ID] = activeId;
+    }
+    chrome.storage.local.set(payload, () => resolve());
+  });
+}
+
+/**
+ * Get the active TTS provider, if any.
+ */
+async function getActiveTTSProvider() {
+  const { providers, activeId } = await getTTSProviders();
+  if (!providers.length) return null;
+  if (!activeId) return providers[0];
+  return providers.find((p) => p.id === activeId) || providers[0];
 }
 
 /**
@@ -699,6 +741,81 @@ async function callOpenAICompatibleLLM(provider, prompt) {
 }
 
 /**
+ * Call ElevenLabs TTS API to generate audio from text.
+ */
+async function callElevenLabsTTS(provider, text) {
+  const voiceId = provider.voiceId || "";
+  if (!voiceId) {
+    throw new Error("Voice ID is required for ElevenLabs TTS.");
+  }
+  
+  const apiKey = provider.apiKey || "";
+  if (!apiKey) {
+    throw new Error("API key is required for ElevenLabs TTS.");
+  }
+
+  const url = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`;
+  
+  const headers = {
+    "xi-api-key": apiKey,
+    "Content-Type": "application/json"
+  };
+
+  const body = {
+    text: text,
+    model_id: provider.model || "eleven_multilingual_v2",
+    voice_settings: {
+      stability: provider.stability !== undefined ? provider.stability : 0.5,
+      similarity_boost: 0.75,
+      style: 0.0,
+      use_speaker_boost: true
+    }
+  };
+
+  // Add speed if provided
+  if (provider.speed !== undefined) {
+    body.voice_settings.speed = Math.max(0.25, Math.min(4.0, provider.speed));
+  }
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body)
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`ElevenLabs TTS request failed (${response.status}): ${text}`);
+  }
+
+  // Get audio blob
+  const audioBlob = await response.blob();
+  
+  // Convert blob to data URL for easy playback
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(audioBlob);
+  });
+}
+
+/**
+ * Call TTS provider API based on provider type.
+ */
+async function callTTSProvider(provider, text) {
+  if (!provider) {
+    throw new Error("No TTS provider configured.");
+  }
+
+  if (provider.type === "elevenlabs") {
+    return await callElevenLabsTTS(provider, text);
+  } else {
+    throw new Error(`Unsupported TTS provider type: ${provider.type}`);
+  }
+}
+
+/**
  * Handle messages from content scripts.
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -1174,6 +1291,61 @@ Return ONLY a comma-separated list of tags, no explanation, no markdown. Example
         sendResponse({ ok: true });
       } catch (err) {
         console.error("Delete history error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_GET_TTS_PROVIDERS") {
+    (async () => {
+      try {
+        const { providers, activeId } = await getTTSProviders();
+        sendResponse({ ok: true, providers, activeId });
+      } catch (err) {
+        console.error("Get TTS providers error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_SAVE_TTS_PROVIDERS") {
+    (async () => {
+      try {
+        const { providers, activeId } = message.payload || {};
+        await saveTTSProviders(providers || [], activeId || null);
+        sendResponse({ ok: true });
+      } catch (err) {
+        console.error("Save TTS providers error:", err);
+        sendResponse({ ok: false, error: err?.message || String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (message?.type === "PAGE_SAGE_CALL_TTS") {
+    (async () => {
+      try {
+        const { text } = message.payload || {};
+        if (!text) {
+          sendResponse({ ok: false, error: "Missing text for TTS." });
+          return;
+        }
+
+        const provider = await getActiveTTSProvider();
+        if (!provider) {
+          sendResponse({
+            ok: false,
+            error: "No TTS provider configured. Please configure a TTS provider in the options page."
+          });
+          return;
+        }
+
+        const audioDataUrl = await callTTSProvider(provider, text);
+        sendResponse({ ok: true, audioDataUrl });
+      } catch (err) {
+        console.error("TTS call error:", err);
         sendResponse({ ok: false, error: err?.message || String(err) });
       }
     })();
