@@ -217,6 +217,16 @@ Enable audio summaries:
 - `tabs`: Open pages from history
 - `<all_urls>`: Work on any website
 
+## 🔒 Privacy Policy
+
+For detailed information about how PageSage AI Reader handles your data, please see our [Privacy Policy](PRIVACY.md).
+
+**Key Points:**
+- All data is stored locally in your browser
+- No data is sent to our servers (we don't operate any)
+- Page content is only sent to AI service providers you configure
+- You have full control over your data and can delete it anytime
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
