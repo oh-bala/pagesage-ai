@@ -28,22 +28,18 @@ This extension requests the following permissions, each used for specific functi
 - **Justification:** Extracts text content from web pages to generate summaries and enable conversations about the page content
 - **Data Scope:** Only accesses the current tab when you actively use the extension; does not access other tabs
 
-### 3. **scripting** Permission
-- **Purpose:** Inject content scripts into web pages
-- **Justification:** Displays the PageSage panel interface on web pages to enable interaction with page content
-- **Data Scope:** Only injects necessary UI scripts on pages you visit
 
-### 4. **tabs** Permission
+### 3. **tabs** Permission
 - **Purpose:** Access browser tab information
 - **Justification:** Opens original web pages from conversation history and checks current tab status
 - **Data Scope:** Only used to open pages from your history; does not collect or transmit tab information
 
-### 5. **nativeMessaging** Permission
+### 4. **nativeMessaging** Permission
 - **Purpose:** Communicate with native applications (if configured)
 - **Justification:** Supports integration with local applications when needed
 - **Data Scope:** Only used when explicitly configured and enabled by you
 
-### 6. **host_permissions: <all_urls>** Permission
+### 5. **host_permissions: <all_urls>** Permission
 - **Purpose:** Run the extension on all websites
 - **Justification:** Enables the extension to work on any webpage so it can analyze and understand content across different websites
 - **Data Scope:** Only runs on pages you visit; does not actively access or collect data from other websites

@@ -26,7 +26,6 @@ PageSage AI Reader helps users understand web page content through AI-powered su
 
 - **storage:** Save your settings and conversation history locally
 - **activeTab:** Access current page content for analysis
-- **scripting:** Display the extension interface on web pages
 - **tabs:** Open pages from your conversation history
 - **<all_urls>:** Work on any website you visit
 

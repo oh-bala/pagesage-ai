@@ -1734,66 +1734,34 @@ chrome.commands.onCommand.addListener(async (command) => {
         return;
       }
 
-      // Check if content script is already injected by trying to send a message
-      try {
-        const response = await chrome.tabs.sendMessage(tab.id, {
-          type: "PAGE_SAGE_GET_OVERLAY_STATE"
-        });
-        
-        // If we get a response, content script is already injected
-        if (response?.ok !== undefined) {
-          console.log("Content script already injected, toggling overlay");
-          // Toggle overlay visibility
-          await chrome.tabs.sendMessage(tab.id, {
+      // Content script is automatically injected via manifest.json content_scripts
+      // Try to toggle overlay, with retries in case content script is still initializing
+      let retries = 10;
+      const tryToggleOverlay = async () => {
+        try {
+          console.log(`Attempting to toggle overlay (${11 - retries}/10)`);
+          const response = await chrome.tabs.sendMessage(tab.id, {
             type: "PAGE_SAGE_TOGGLE_OVERLAY"
           });
-          return;
-        }
-      } catch (err) {
-        // Content script not injected yet, continue to inject it
-        console.log("Content script not found, will inject:", err.message);
-      }
-
-      // Inject content script
-      try {
-        console.log("Injecting content script into tab:", tab.id);
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ["contentScript.js"]
-        });
-        console.log("Content script injected successfully");
-
-        // Wait for content script to be ready and retry sending message
-        // The content script needs time to set up its message listener and DOM to be ready
-        let retries = 10;
-        const tryShowOverlay = async () => {
-          try {
-            console.log(`Attempting to show overlay (${11 - retries}/10)`);
-            const response = await chrome.tabs.sendMessage(tab.id, {
-              type: "PAGE_SAGE_SHOW_OVERLAY"
-            });
-            if (response?.ok) {
-              console.log("Overlay shown successfully");
-            } else {
-              console.error("Overlay show failed:", response?.error);
-            }
-          } catch (err) {
-            retries--;
-            if (retries > 0) {
-              // Retry after a short delay
-              console.log(`Retrying in 150ms... (${retries} retries left)`);
-              setTimeout(tryShowOverlay, 150);
-            } else {
-              console.error("Error showing overlay after injection:", err);
-            }
+          if (response?.ok) {
+            console.log("Overlay toggled successfully");
+          } else {
+            console.error("Overlay toggle failed:", response?.error);
           }
-        };
-        
-        // Start trying after a short initial delay to let script initialize
-        setTimeout(tryShowOverlay, 200);
-      } catch (err) {
-        console.error("Error injecting content script:", err);
-      }
+        } catch (err) {
+          retries--;
+          if (retries > 0) {
+            // Retry after a short delay (content script may still be initializing)
+            console.log(`Retrying in 150ms... (${retries} retries left)`);
+            setTimeout(tryToggleOverlay, 150);
+          } else {
+            console.error("Error toggling overlay after retries:", err);
+          }
+        }
+      };
+      
+      // Start trying after a short initial delay to let content script initialize if needed
+      setTimeout(tryToggleOverlay, 200);
     } catch (err) {
       console.error("PageSage: Error handling keyboard shortcut:", err);
       console.error("PageSage: Error stack:", err.stack);

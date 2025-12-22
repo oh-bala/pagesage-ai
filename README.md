@@ -213,7 +213,6 @@ Enable audio summaries:
 
 - `storage`: Save settings and conversation history
 - `activeTab`: Access current page content
-- `scripting`: Inject content scripts
 - `tabs`: Open pages from history
 - `<all_urls>`: Work on any website
 
