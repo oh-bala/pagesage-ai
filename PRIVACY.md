@@ -23,26 +23,10 @@ This extension requests the following permissions, each used for specific functi
 - **Justification:** Stores your AI provider configurations, API keys (encrypted), conversation histories, user preferences (language, panel position, etc.), and domain filtering rules
 - **Data Scope:** All data is stored locally in your browser and is never uploaded to any server
 
-### 2. **activeTab** Permission
-- **Purpose:** Access the content of the currently active browser tab
-- **Justification:** Extracts text content from web pages to generate summaries and enable conversations about the page content
-- **Data Scope:** Only accesses the current tab when you actively use the extension; does not access other tabs
-
-
-### 3. **tabs** Permission
-- **Purpose:** Access browser tab information
-- **Justification:** Opens original web pages from conversation history and checks current tab status
-- **Data Scope:** Only used to open pages from your history; does not collect or transmit tab information
-
-### 4. **nativeMessaging** Permission
-- **Purpose:** Communicate with native applications (if configured)
-- **Justification:** Supports integration with local applications when needed
-- **Data Scope:** Only used when explicitly configured and enabled by you
-
-### 5. **host_permissions: <all_urls>** Permission
-- **Purpose:** Run the extension on all websites
-- **Justification:** Enables the extension to work on any webpage so it can analyze and understand content across different websites
-- **Data Scope:** Only runs on pages you visit; does not actively access or collect data from other websites
+### 2. **host_permissions: <all_urls>** Permission
+- **Purpose:** Run content scripts on all websites to display the extension interface
+- **Justification:** Enables the extension to inject its user interface (overlay panel) on any webpage. Content scripts are automatically injected but remain inactive until you click the extension bubble to open the panel
+- **Data Scope:** Content scripts run on pages you visit but do not process any data until you explicitly open the extension panel. No data is collected or transmitted automatically
 
 ---
 
@@ -53,29 +37,45 @@ This extension requests the following permissions, each used for specific functi
 The following data is stored locally in your browser using Chrome's storage API:
 
 - **AI Provider Configurations:** API keys, endpoint URLs, model names, and provider settings
-- **Conversation Histories:** Chat conversations organized by URL, including messages and summaries
+- **Conversation Histories:** Chat conversations organized by URL, including messages and summaries (only saved when you actively chat with the extension)
+- **Summaries:** Page summaries generated when you open the panel (only saved after generation, not automatically)
 - **User Preferences:** Language settings, panel position preferences, domain filtering rules, user persona descriptions
 - **TTS Provider Configurations:** Text-to-speech service settings (if configured)
+
+**Important:** Conversation histories and summaries are only saved when you:
+- Open the extension panel and generate a summary
+- Send messages in a chat conversation
+- Explicitly interact with the extension
+
+No data is saved automatically without your interaction.
 
 All stored data remains on your device and is never transmitted to our servers or any third-party servers (except for the AI service providers you configure).
 
 ### Data Transmission
 
-When you use the extension:
+**Important:** Data is only processed when you actively use the extension by opening the PageSage panel. The extension does not automatically process page content in the background.
+
+When you open the PageSage panel (by clicking the extension bubble):
 
 - **Page Content:** Text content extracted from web pages is sent only to the AI service providers you configure (e.g., OpenAI, Anthropic, etc.) to generate summaries and answer questions
 - **API Keys:** Used solely for authentication with your configured AI service providers
 - **Text-to-Speech:** If enabled, text content is sent to your configured TTS service provider (e.g., ElevenLabs) to generate audio
 
+**Data Processing Behavior:**
+- Summaries and presets are generated **only when you click the extension bubble to open the panel**
+- No data is processed automatically in the background
+- No API calls are made until you explicitly open the extension panel
+
 ### Data NOT Collected
 
 We do NOT collect:
 
-- Your browsing history (except for conversation histories you explicitly save)
+- Your browsing history (except for conversation histories you explicitly save when using the extension)
 - Your personal information or identity
 - Your passwords or other sensitive credentials
-- Any data from websites you visit without your explicit interaction with the extension
+- Any data from websites you visit without your explicit interaction (opening the extension panel)
 - Any data transmitted to third parties (except for the AI service providers you configure)
+- Tab information or browsing activity (the extension does not request or use the `tabs` permission)
 
 ---
 
@@ -95,6 +95,7 @@ We are not responsible for the privacy practices of third-party AI service provi
 
 You have full control over your data:
 
+- **On-Demand Processing:** The extension only processes page content when you explicitly open the panel by clicking the extension bubble. No automatic processing occurs
 - **Domain Filtering:** Configure which domains the extension should work on through the settings page
 - **Data Deletion:** Delete conversation histories at any time through the history page or extension settings
 - **API Key Management:** Add, modify, or delete your API keys at any time through the settings page

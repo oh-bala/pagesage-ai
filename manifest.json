@@ -2,17 +2,14 @@
   "manifest_version": 3,
   "name": "PageSage AI Reader",
   "description": "AI-powered page reader that understands the main content and answers your questions like summarization.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "permissions": [
-    "storage",
-    "activeTab",
-    "nativeMessaging",
-    "tabs"
+    "storage"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -37,16 +34,7 @@
   "action": {
     "default_title": "PageSage AI Reader"
   },
-  "options_page": "options.html",
-  "commands": {
-    "toggle-pagesage": {
-      "suggested_key": {
-        "default": "Ctrl+Shift+P",
-        "mac": "Command+Shift+P"
-      },
-      "description": "Toggle PageSage AI Reader"
-    }
-  }
+  "options_page": "options.html"
 }
 
 
