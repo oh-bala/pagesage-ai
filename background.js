@@ -1692,4 +1692,118 @@ chrome.action.onClicked.addListener(() => {
   chrome.runtime.openOptionsPage();
 });
 
+// Log when service worker starts
+console.log("PageSage: Background service worker started at", new Date().toISOString());
+
+// Verify command is registered
+chrome.commands.getAll((commands) => {
+  console.log("PageSage: Registered commands:", JSON.stringify(commands, null, 2));
+  const toggleCommand = commands.find(cmd => cmd.name === "toggle-pagesage");
+  if (toggleCommand) {
+    console.log("PageSage: toggle-pagesage command found with shortcut:", toggleCommand.shortcut);
+  } else {
+    console.error("PageSage: toggle-pagesage command NOT FOUND!");
+  }
+});
+
+/**
+ * Handle keyboard shortcut command - toggle PageSage overlay.
+ * This listener must be registered at the top level of the service worker.
+ */
+chrome.commands.onCommand.addListener(async (command) => {
+  console.log("=== PageSage: Keyboard shortcut triggered ===");
+  console.log("PageSage: Command received:", command);
+  console.log("PageSage: Timestamp:", new Date().toISOString());
+  
+  if (command === "toggle-pagesage") {
+    console.log("PageSage: Processing toggle-pagesage command");
+    try {
+      // Get the active tab
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab || !tab.id) {
+        console.error("PageSage: No active tab found");
+        return;
+      }
+      
+      console.log("PageSage: Active tab found - ID:", tab.id, "URL:", tab.url);
+
+      // Check if the tab URL is injectable (not chrome://, chrome-extension://, etc.)
+      const url = tab.url || "";
+      if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        console.log("PageSage cannot be injected into this page type:", url);
+        return;
+      }
+
+      // Check if content script is already injected by trying to send a message
+      try {
+        const response = await chrome.tabs.sendMessage(tab.id, {
+          type: "PAGE_SAGE_GET_OVERLAY_STATE"
+        });
+        
+        // If we get a response, content script is already injected
+        if (response?.ok !== undefined) {
+          console.log("Content script already injected, toggling overlay");
+          // Toggle overlay visibility
+          await chrome.tabs.sendMessage(tab.id, {
+            type: "PAGE_SAGE_TOGGLE_OVERLAY"
+          });
+          return;
+        }
+      } catch (err) {
+        // Content script not injected yet, continue to inject it
+        console.log("Content script not found, will inject:", err.message);
+      }
+
+      // Inject content script
+      try {
+        console.log("Injecting content script into tab:", tab.id);
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ["contentScript.js"]
+        });
+        console.log("Content script injected successfully");
+
+        // Wait for content script to be ready and retry sending message
+        // The content script needs time to set up its message listener and DOM to be ready
+        let retries = 10;
+        const tryShowOverlay = async () => {
+          try {
+            console.log(`Attempting to show overlay (${11 - retries}/10)`);
+            const response = await chrome.tabs.sendMessage(tab.id, {
+              type: "PAGE_SAGE_SHOW_OVERLAY"
+            });
+            if (response?.ok) {
+              console.log("Overlay shown successfully");
+            } else {
+              console.error("Overlay show failed:", response?.error);
+            }
+          } catch (err) {
+            retries--;
+            if (retries > 0) {
+              // Retry after a short delay
+              console.log(`Retrying in 150ms... (${retries} retries left)`);
+              setTimeout(tryShowOverlay, 150);
+            } else {
+              console.error("Error showing overlay after injection:", err);
+            }
+          }
+        };
+        
+        // Start trying after a short initial delay to let script initialize
+        setTimeout(tryShowOverlay, 200);
+      } catch (err) {
+        console.error("Error injecting content script:", err);
+      }
+    } catch (err) {
+      console.error("PageSage: Error handling keyboard shortcut:", err);
+      console.error("PageSage: Error stack:", err.stack);
+    }
+  } else {
+    console.log("PageSage: Unknown command received:", command);
+  }
+});
+
+// Log that listener is set up
+console.log("PageSage: Command listener registered");
+
 

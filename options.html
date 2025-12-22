@@ -19,6 +19,36 @@
 
       <section class="ps-card ps-collapsible">
         <div class="ps-section-header">
+          <h2 class="ps-section-title">Keyboard Shortcut</h2>
+          <button class="ps-toggle-button" aria-label="Toggle section">
+            <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ps-section-content">
+        <p class="ps-help">
+          Configure the keyboard shortcut to toggle PageSage AI Reader. Press the shortcut on any webpage to activate PageSage.
+        </p>
+        <div class="ps-shortcut-display">
+          <label class="ps-label">
+            Current shortcut
+            <div id="shortcutDisplay" class="ps-shortcut-key">
+              <kbd id="shortcutKey">Loading...</kbd>
+            </div>
+          </label>
+          <button id="configureShortcut" class="ps-secondary-button" style="margin-top: 8px;">
+            Configure Shortcut
+          </button>
+          <p class="ps-help" style="font-size: 11px; color: #6b7280; margin-top: 8px;">
+            <strong>Note:</strong> Click "Configure Shortcut" to open Chrome's keyboard shortcuts page where you can customize the shortcut.
+          </p>
+        </div>
+        </div>
+      </section>
+
+      <section class="ps-card ps-collapsible">
+        <div class="ps-section-header">
           <h2 class="ps-section-title">Domain Filtering</h2>
           <button class="ps-toggle-button" aria-label="Toggle section">
             <svg class="ps-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none">

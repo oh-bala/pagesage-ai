@@ -2,6 +2,8 @@
 // Extracts the main content of the current page using simple heuristics.
 // Also provides preview mode with intelligent list detection and user selection.
 
+console.log("PageSage content script loaded at", new Date().toISOString());
+
 let previewModeActive = false;
 let selectedElement = null;
 let hoveredElement = null;
@@ -1186,8 +1188,18 @@ function injectOverlayCSS() {
  * Inject overlay HTML into the page.
  */
 async function injectOverlay() {
-  if (overlayInjected) return;
+  console.log("PageSage: injectOverlay() called, overlayInjected:", overlayInjected, "document.body:", !!document.body);
+  if (overlayInjected) {
+    console.log("PageSage: Overlay already injected, returning");
+    return;
+  }
   
+  if (!document.body) {
+    console.error("PageSage: Cannot inject overlay - document.body is not available!");
+    throw new Error("document.body is not available");
+  }
+  
+  console.log("PageSage: Injecting overlay CSS");
   injectOverlayCSS();
   
   const overlayHTML = `
@@ -2424,13 +2436,20 @@ function setOverlayStatus(text, type = "info") {
  * Show the overlay.
  */
 async function showOverlay() {
+  console.log("PageSage: showOverlay() called, overlayInjected:", overlayInjected);
   if (!overlayInjected) {
+    console.log("PageSage: Injecting overlay...");
     await injectOverlay();
+    console.log("PageSage: Overlay injected, overlayElement:", !!overlayElement);
   }
   if (overlayElement) {
+    console.log("PageSage: Showing overlay element");
     overlayElement.style.display = "flex";
     // Ensure position is applied
     await applyPanelPosition(overlayElement);
+    console.log("PageSage: Overlay shown and positioned");
+  } else {
+    console.error("PageSage: overlayElement is null after injection!");
   }
 }
 
@@ -2502,6 +2521,8 @@ async function shouldShowOverlay() {
 
 /**
  * Auto-inject overlay when content script loads (if domain matches).
+ * This function is kept for backward compatibility but is not called automatically.
+ * The overlay is now triggered via keyboard shortcut.
  */
 async function tryAutoInjectOverlay() {
   const shouldShow = await shouldShowOverlay();
@@ -2516,22 +2537,63 @@ async function tryAutoInjectOverlay() {
   }
 }
 
-// Try to auto-inject overlay
-tryAutoInjectOverlay();
+// Note: Auto-inject is disabled. Overlay is now triggered via keyboard shortcut (Ctrl+Shift+P / Cmd+Shift+P)
+// Uncomment the line below if you want to restore auto-injection:
+// tryAutoInjectOverlay();
 
+// Set up message listener immediately when script loads
+console.log("PageSage setting up message listener");
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  console.log("PageSage content script received message:", message?.type, message);
   if (message?.type === "PAGE_SAGE_SHOW_OVERLAY") {
-    try {
-      showOverlay();
-      sendResponse({ ok: true });
-    } catch (err) {
-      console.error("PageSage show overlay error:", err);
-      sendResponse({
-        ok: false,
-        error: err?.message || String(err)
-      });
-    }
-    return true;
+    console.log("PageSage: SHOW_OVERLAY message received, document.readyState:", document.readyState, "body exists:", !!document.body);
+    // Ensure DOM is ready before showing overlay
+    const tryShowOverlay = async () => {
+      try {
+        // Wait for DOM to be ready if needed
+        if (!document.body) {
+          console.log("PageSage: Waiting for document.body...");
+          if (document.readyState === "loading") {
+            console.log("PageSage: Waiting for DOMContentLoaded event");
+            await new Promise((resolve) => {
+              document.addEventListener("DOMContentLoaded", resolve, { once: true });
+            });
+            console.log("PageSage: DOMContentLoaded fired");
+          } else {
+            // Wait a bit for body to appear
+            console.log("PageSage: Polling for document.body");
+            await new Promise((resolve) => {
+              const checkBody = setInterval(() => {
+                if (document.body) {
+                  console.log("PageSage: document.body found");
+                  clearInterval(checkBody);
+                  resolve();
+                }
+              }, 50);
+              // Timeout after 2 seconds
+              setTimeout(() => {
+                clearInterval(checkBody);
+                console.log("PageSage: Timeout waiting for document.body");
+                resolve();
+              }, 2000);
+            });
+          }
+        }
+        
+        console.log("PageSage: Calling showOverlay()");
+        await showOverlay();
+        console.log("PageSage: showOverlay() completed successfully");
+        sendResponse({ ok: true });
+      } catch (err) {
+        console.error("PageSage show overlay error:", err);
+        sendResponse({
+          ok: false,
+          error: err?.message || String(err)
+        });
+      }
+    };
+    tryShowOverlay();
+    return true; // Keep channel open for async response
   }
 
   if (message?.type === "PAGE_SAGE_HIDE_OVERLAY") {
@@ -2549,23 +2611,48 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === "PAGE_SAGE_TOGGLE_OVERLAY") {
-    try {
-      const isVisible = overlayElement && overlayElement.style.display !== "none";
-      if (isVisible) {
-        hideOverlay();
-        sendResponse({ ok: true, visible: false });
-      } else {
-        showOverlay();
-        sendResponse({ ok: true, visible: true });
+    const tryToggleOverlay = async () => {
+      try {
+        // Ensure DOM is ready
+        if (!document.body) {
+          if (document.readyState === "loading") {
+            await new Promise((resolve) => {
+              document.addEventListener("DOMContentLoaded", resolve, { once: true });
+            });
+          } else {
+            await new Promise((resolve) => {
+              const checkBody = setInterval(() => {
+                if (document.body) {
+                  clearInterval(checkBody);
+                  resolve();
+                }
+              }, 50);
+              setTimeout(() => {
+                clearInterval(checkBody);
+                resolve();
+              }, 2000);
+            });
+          }
+        }
+        
+        const isVisible = overlayElement && overlayElement.style.display !== "none";
+        if (isVisible) {
+          hideOverlay();
+          sendResponse({ ok: true, visible: false });
+        } else {
+          await showOverlay();
+          sendResponse({ ok: true, visible: true });
+        }
+      } catch (err) {
+        console.error("PageSage toggle overlay error:", err);
+        sendResponse({
+          ok: false,
+          error: err?.message || String(err)
+        });
       }
-    } catch (err) {
-      console.error("PageSage toggle overlay error:", err);
-      sendResponse({
-        ok: false,
-        error: err?.message || String(err)
-      });
-    }
-    return true;
+    };
+    tryToggleOverlay();
+    return true; // Keep channel open for async response
   }
 
   if (message?.type === "PAGE_SAGE_GET_OVERLAY_STATE") {

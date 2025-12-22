@@ -11,6 +11,10 @@ const presetProviderEl = document.getElementById("presetProvider");
 const panelPositionEl = document.getElementById("panelPosition");
 const quickSummaryPromptEl = document.getElementById("quickSummaryPrompt");
 
+// Keyboard shortcut elements
+const shortcutKeyEl = document.getElementById("shortcutKey");
+const configureShortcutBtn = document.getElementById("configureShortcut");
+
 // TTS provider elements
 const ttsProvidersListEl = document.getElementById("ttsProvidersList");
 const addTTSProviderButton = document.getElementById("addTTSProvider");
@@ -604,6 +608,71 @@ if (deleteTTSButton) {
     }
   });
 }
+
+// Keyboard shortcut functions
+function formatShortcut(shortcut) {
+  if (!shortcut) return "Not set";
+  
+  // Format the shortcut for display
+  // Replace + with + for better readability
+  return shortcut
+    .replace(/\+/g, " + ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function loadShortcut() {
+  try {
+    const commands = await chrome.commands.getAll();
+    const toggleCommand = commands.find(cmd => cmd.name === "toggle-pagesage");
+    
+    if (shortcutKeyEl) {
+      if (toggleCommand && toggleCommand.shortcut) {
+        shortcutKeyEl.textContent = formatShortcut(toggleCommand.shortcut);
+      } else {
+        shortcutKeyEl.textContent = "Not set";
+      }
+    }
+  } catch (err) {
+    console.error("Error loading shortcut:", err);
+    if (shortcutKeyEl) {
+      shortcutKeyEl.textContent = "Error loading";
+    }
+  }
+}
+
+if (configureShortcutBtn) {
+  configureShortcutBtn.addEventListener("click", async () => {
+    try {
+      // Try to open Chrome's keyboard shortcuts page
+      // Note: chrome:// URLs might not work in all contexts, so we'll try and handle errors
+      await chrome.tabs.create({
+        url: "chrome://extensions/shortcuts"
+      });
+      
+      // Show helpful message
+      setStatus("Opened keyboard shortcuts page. Find 'Toggle PageSage AI Reader' and click to set your shortcut.", "info");
+      
+      // Refresh shortcut display after a delay (user might change it)
+      setTimeout(() => {
+        loadShortcut();
+      }, 2000);
+    } catch (err) {
+      console.error("Error opening shortcuts page:", err);
+      // Fallback: show instructions
+      setStatus("Please go to chrome://extensions/shortcuts manually to configure the shortcut.", "info");
+    }
+  });
+}
+
+// Load shortcut on page load
+loadShortcut();
+
+// Refresh shortcut display when window regains focus
+// (user might change it in Chrome settings and come back)
+window.addEventListener("focus", () => {
+  loadShortcut();
+});
 
 // Collapsible sections functionality
 function initCollapsibleSections() {

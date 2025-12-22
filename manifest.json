@@ -18,13 +18,6 @@
   "host_permissions": [
     "<all_urls>"
   ],
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["contentScript.js"],
-      "run_at": "document_idle"
-    }
-  ],
   "web_accessible_resources": [
     {
       "resources": ["overlay.css"],
@@ -38,7 +31,16 @@
   "action": {
     "default_title": "PageSage AI Reader"
   },
-  "options_page": "options.html"
+  "options_page": "options.html",
+  "commands": {
+    "toggle-pagesage": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+P",
+        "mac": "Command+Shift+P"
+      },
+      "description": "Toggle PageSage AI Reader"
+    }
+  }
 }
 
 
