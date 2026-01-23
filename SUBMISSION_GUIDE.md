@@ -10,10 +10,11 @@
 - ✅ 已移除未使用的 `scripting` 权限
 - ✅ 已添加 `content_scripts` 声明（替代动态注入）
 - ✅ 已更新所有相关文档
+- ✅ 已移除未使用的旧文件（`background.js`, `overlay.html`）
 
 ### ✅ 3. 代码更改验证
 - ✅ `manifest.json` - 移除 `scripting` 权限，添加 `content_scripts`
-- ✅ `background.js` - 移除动态注入代码
+- ✅ 使用模块化架构（`src/background/service-worker.js` 替代旧的 `background.js`）
 - ✅ 文档已更新（PRIVACY.md, PRIVACY_STORE.md, README.md）
 
 ---
@@ -49,13 +50,11 @@
 3. **验证 ZIP 文件内容**
    - 确保包含：
      - `manifest.json`
-     - `background.js`
      - `contentScript.js`
-     - `options.html`, `options.js`
-     - `history.html`, `history.js`
-     - `overlay.html`, `overlay.css`
+     - `overlay.css`
      - `styles.css`
-     - `icons/` 目录
+     - `src/` 目录（包含所有模块化代码）
+     - `assets/` 目录（图标）
      - 其他必要的文件
 
 ### 步骤 2: 登录 Chrome Web Store 开发者控制台
@@ -173,7 +172,7 @@ A:
 - [ ] 版本号已更新（0.1.1）
 - [ ] manifest.json 中已移除 `scripting` 权限
 - [ ] manifest.json 中已添加 `content_scripts`
-- [ ] background.js 中已移除 `chrome.scripting` 调用
+- [ ] 确认使用模块化架构（`src/background/` 目录）
 - [ ] ZIP 文件已创建且包含所有必要文件
 - [ ] 更新说明已准备好
 - [ ] 隐私政策已更新或可访问

@@ -1,0 +1,92 @@
+# Dependencies
+node_modules/
+package-lock.json
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Test coverage
+coverage/
+*.lcov
+.nyc_output/
+
+# Build outputs
+dist/
+build/
+*.zip
+*.crx
+*.pem
+
+# OS files
+.DS_Store
+.DS_Store?
+**/.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+*.sublime-project
+*.sublime-workspace
+
+# Cursor IDE (optional - uncomment if you don't want to track Cursor files)
+# .cursor/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+.cache/
+
+# Chrome extension specific
+*.crx
+*.pem
+*.zip
+web-ext-artifacts/
+
+# Jest
+.jest-cache/
+
+# TypeScript (if used in future)
+*.tsbuildinfo
+
+# Optional: Test results (uncomment if you don't want to track test results)
+# test-results/
+# *.test.js.snap
+
+# Optional: Documentation build (if you generate docs)
+# docs/_build/
+# docs/.doctrees/
+
+# Archive files (if you create backups)
+archive/
+*.bak
+*.backup
